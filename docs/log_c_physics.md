@@ -144,7 +144,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - `beta=250`: `exact=0.979`, `NLL=0.0490`, `cov2s=1.000` (`mean_sigma=(0.0046 deg, 0.120 eps)`)
   - `beta=320`: `exact=0.992`, `NLL=0.0356`, `cov2s=1.000` (`mean_sigma=(0.0040 deg, 0.106 eps)`)
   - `beta=400`: `exact=0.996`, `NLL=0.0267`, `cov2s=1.000` (`mean_sigma=(0.0037 deg, 0.101 eps)`)
-- **Chosen constants (capped `<= 350` to avoid NLL runaway when `n_miss = 0`):** `DEFAULT_BETA = 250.0`, `SIGMA_THETA_FLOOR = 0.005`, `SIGMA_EPS_FLOOR = 0.15`.
+- **Chosen constants (judgment call, not NLL-calibrated):** `DEFAULT_BETA = 250.0`, `SIGMA_THETA_FLOOR = 0.005`, `SIGMA_EPS_FLOOR = 0.15`. Because `seed=1003` had 0 misses across `beta = 120..400`, NLL dropped monotonically with `beta` and offered no interior optimum; `250.0` is a conservative judgment call to limit overconfidence while preserving `0.979` exact accuracy.
 
 ### 3. Fresh-Seed Targeted Check (`seed=3002`, 480 hard maps, disjoint from Claude's `3001`)
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py check480` (`47.6s` on 6 workers)
@@ -159,22 +159,50 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - **Physics v2 (`96.5 ms/item` wall on 6 workers):** **`overall = 1.000`** (`0/1200` misses; `easy 1.000`, `medium 1.000`, `hard 1.000`; `exact = 1.00 / 1.00 / 0.99`; `|dtheta| = 0.000`, `|deps| = 0.00 / 0.00 / 0.01`; **`cover2s = 1.00 / 1.00 / 1.00`**; `NLL = 0.0270`; `mean_sigma = (0.0057 deg, 0.155 eps)`; `1.000` on all 12 `(level, profile)` cells).
     - Paired diff `(Physics v2 − Baseline)`: **`+0.1837`** (`95% CI [+0.1576, +0.2096]`).
   - **ML pilot (`1.7 ms/item`):** **`overall = 1.000`** (`0/1200` misses; `exact = 1.00 / 1.00 / 0.99`; `cover2s = 1.00 / 1.00 / 0.99`; `NLL = 0.0162`; `mean_sigma = (0.0051 deg, 0.252 eps)`).
-    - Paired diff `(Physics v2 − ML)`: **`+0.0000`** (`95% CI [+0.0000, +0.0000]`).
+    - Observed miss difference `(Physics v2 − ML)`: both arms had `0/1200` misses (paired bootstrap degenerates to `[0, 0]` and does not prove equivalence; by the Rule of Three, `0/1200` supports a 95% upper bound of `~0.25%` on each arm's miss rate).
 
 ### 5. Hidden Test Tie-Breaker (`submissions/c_physics_v2.csv` vs. `c_ml_pilot.csv`)
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py test` (`25.9s` on 6 workers)
-- **Near agreement:** **`240 / 240 (1.000)`** — all 4 prior disagreements (`pe_2523`, `pe_3664`, `pe_3766`, `pe_4008`) now agree with ML.
-- **Exact agreement:** **`238 / 240 (0.992)`** (only `pe_4407` `(1.00,10,0.9)` vs `(1.02,9,0.9)` and `pe_9037` `(1.02,8,0.7)` vs `(1.00,8,0.7)` differ by 1 step within tolerance).
-- **Task 2 recommendation:** Both methods tie `1200/1200` paired on fresh held-out ground truth and agree `240/240` near on test; Physics v2 requires zero committed weights, zero `torch` dependency, and uses no `clip_gate` shortcut.
+- **Near agreement:** **`240 / 240 (1.000)`**; **exact agreement:** **`238 / 240 (0.992)`** (`pe_4407` `(1.00,10,0.9)` vs `(1.02,9,0.9)` and `pe_9037` `(1.02,8,0.7)` vs `(1.00,8,0.7)` differ by 1 step).
+- **Evidence caveat:** The 4 previously disputed maps (`pe_2523`, `pe_3664`, `pe_3766`, `pe_4008`) flipping to match ML is **not** independent evidence, since the 3-level bank was added specifically to address their failure mode; independent checks are `seed=3002`, `seed=7777`, and Entry 4 (`stress26` + `seed=3001`). Furthermore, `240/240` near-agreement does not guarantee identical test scores on the 2 one-step differences (`pe_4407`, `pe_9037`), so up to 2 items could differ (though ML puts `0.95` on a cascade within tolerance of both on `pe_4407`).
 
 ### 6. Real STM Pinned vs. Free Calibration & Smoke Checks
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py real`
   - `wong2020/fig1c_low_res` (authors `1.06°`, `dv=9.48`, `vcnp=0.7`):
     - Free (`dv ±15%`): `theta = 1.08 ± 0.0095°`, `eps = 4`, `w = 0.9`, `dv = 10.90` (hits `+15%` bound).
-    - Pinned (`dv ±1%, vcnp ±0.5 V`): **`theta = 1.06 ± 0.0122°`** (exact match to authors' `1.06°`, `0.694` on `th1.06_w0.7_xi10_eps4`), `eps = 4`, `w = 0.7`, `ax = (vcnp=+0.65, dv=9.48)`.
-  - `oh2021/fig1c` (authors `1.13°` > `1.10°` grid max, `0.4%` heterostrain, `0.25 K`, `dv=12.12`, `vcnp=3.5`):
+    - Pinned (`dv ±1%, vcnp ±0.5 V`): **`theta = 1.06 ± 0.0122°`** — within one grid step and inside `2σ` of the authors' `1.06°` (`0.694` on `1.06`, `0.199` on `1.04`, `0.106` on `1.08`; `eps = 4`, `w = 0.7`, `ax = (vcnp=+0.65, dv=9.48)`). Note this is a single panel whose author twist angle was already known.
+  - `oh2021/fig1c` (authors `1.13°`, which is **above the `1.10°` grid ceiling**, `0.4%` heterostrain, `0.25 K`, `dv=12.12`, `vcnp=3.5`):
     - Free: `theta = 1.08 ± 0.0051°`, `eps = 8 ± 0.241`, `w = 0.7`, `dv = 12.81`, `vcnp = +5.12`.
     - Pinned (`dv ±1%, vcnp ±0.5 V`): `theta = 1.08 ± 0.0050°`, `eps = 8 ± 0.157`, `w = 0.7`, `dv = 12.16`, `vcnp = +3.67`.
+  - **Real-data uncertainty caveat:** The `*_sigma` values emitted on real STM data are **invalid** — the sigma floors come solely from synthetic Task 2 data, omit IPT solver bias, and on `oh2021` `1.08 ± 0.005°` is `10σ` away from the authors' `1.13°` (which no grid method capped at `1.10°` can hit).
 - **Tests & `dev` smoke check:** `./.venv/bin/python -m pytest -q` → **`17 passed in 7.01s`**; `./.venv/bin/python scripts/make_submission.py --split dev` → **`1.000` near AND `1.00 / 1.00 / 1.00` exact (`60/60`, `|dtheta|=0.000`, `|deps|=0.00`, `cover2s=1.00`, 95% CI `1.000 - 1.000`)**.
+
+---
+
+## 2026-12-15 — Entry 4: Extreme `2.6×` Broadening Stress Test & Exact `seed=3001` Audit
+
+### 1. Worst-Case `2.6×` Broadening Stress Test (`stress26`, `n = 360`)
+- **Why run:** Physics v2's `hard` bank uses `2×` nominal broadening (`T_exp=5.0, V_mod=2.5, sigma_E=2.0, sigma_nu=0.05`), whereas `_pseudo_set.params_for(..., jitter=(0.7, 1.3))` can push `hard` items up to `2.6×` (`T_exp=6.5, V_mod=3.25, sigma_E=2.6, sigma_nu=0.065, r_cf=0.30`).
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py stress26`
+  - **Set A (`seed=8888`, `240` maps across random cascades: `120` `warm-broad` + `120` `mixed`):**
+    - Physics v2: `near = 1.000 (0 misses)`, `exact = 0.967`, `cov2s = 1.000`, `NLL = 0.0534`
+    - ML pilot: `near = 1.000 (0 misses)`, `exact = 0.979`, `cov2s = 0.996`, `NLL = 0.0488`
+  - **Set B (`seed=8889`, `120` maps on `th1.10_xi10_eps10` and `th1.08_w0.9_xi10_eps10`):**
+    - Physics v2: `near = 1.000 (0 misses)`, `exact = 1.000`, `cov2s = 1.000`, `NLL = 0.0024`
+    - ML pilot: `near = 1.000 (0 misses)`, `exact = 0.992`, `cov2s = 0.992`, `NLL = 0.0747`
+  - **Combined (`ALL`, `n = 360`):**
+    - Physics v2: **`near = 1.000 (0 misses)`**, `exact = 0.978`, `cov2s = 1.000`, `NLL = 0.0364`
+    - ML pilot: **`near = 1.000 (0 misses)`**, `exact = 0.983`, `cov2s = 0.994`, `NLL = 0.0575`
+
+### 2. Reproduction of Claude's Exact `seed=3001` Audit (`check3001`, `n = 480`)
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py check3001` (`46.0s` on 6 workers)
+  - `th1.10_xi10_eps10`: **`120/120` near, `120/120` exact** (`30/30` every profile)
+  - `th1.00_w0.7_xi10_eps10`: **`120/120` near, `119/120` exact** (`30/30` every profile)
+  - `th1.08_w0.9_xi10_eps10`: **`120/120` near, `120/120` exact** (`30/30` every profile)
+  - `th1.00_xi10_eps9`: **`120/120` near, `119/120` exact** (`30/30` every profile)
+
+### 3. Task 2 Submission Verdict
+- **Physics v2 (`src/ch_team/inference.py` → `submissions/c_physics_v2.csv`)** passed the extreme `2.6×` broadening corner with **`0/360` misses** (`NLL = 0.0364`), tied the ML pilot `1200/1200` on fresh held-out ground truth (`seed=7777`), cleared `480/480` on both `seed=3001` and `seed=3002`, and agrees `240/240` near (`238/240` exact) with ML on the hidden test set — without requiring `torch`, committed weights, or the `clip_gate` shortcut.
+
 
 

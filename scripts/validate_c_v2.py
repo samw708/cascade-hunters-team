@@ -273,11 +273,153 @@ def real_pinned_check():
             )
 
 
+def stress26(n_workers=6):
+    """Worst-case 2.6x broadening corner: T_exp=6.5, V_mod=3.25, sigma_E=2.6, sigma_nu=0.065, r_cf=0.30."""
+    idx_rows = theory_index()
+    idx_map = {r["name"]: r for r in idx_rows}
+    all_names = sorted(idx_map)
+    cas_cache = {n: load_theory(n) for n in all_names}
+    grid = Grid.like("wong2020-low")
+
+    items = {}
+    answers = {}
+    k = 0
+
+    def _add_batch(rng, cname_list, prof_list, tag):
+        nonlocal k
+        for cname in cname_list:
+            for prof in prof_list:
+                p = params_for(PROFILES[prof], LEVELS["hard"], rng, jitter=(0.7, 1.3))
+                p.update({"T_exp": 6.5, "V_mod": 3.25, "sigma_E": 2.6, "sigma_nu": 0.065, "r_cf": 0.30})
+                pe = make_pseudo(cas_cache[cname], p, grid=grid, rng=rng, max_nu_gap=0.151)
+                pid = f"s26_{tag}_{k:04d}"
+                k += 1
+                items[pid] = {"bias": pe["bias"], "gate": pe["gate"], "didv": pe["didv"]}
+                r = idx_map[cname]
+                answers[pid] = {
+                    "id": pid,
+                    "set": tag,
+                    "level": "hard",
+                    "profile": prof,
+                    "theta": float(r["theta"]),
+                    "eps": float(r["eps"]),
+                    "w0w1": float(r["w0w1"]),
+                    "cascade": cname,
+                }
+
+    rng_a = np.random.default_rng(8888)
+    for prof in ("warm-broad", "mixed"):
+        cnames = [all_names[int(rng_a.integers(len(all_names)))] for _ in range(120)]
+        _add_batch(rng_a, cnames, [prof], "rand86")
+
+    rng_b = np.random.default_rng(8889)
+    for cname in ("th1.10_xi10_eps10", "th1.08_w0.9_xi10_eps10"):
+        for prof in ("warm-broad", "mixed"):
+            _add_batch(rng_b, [cname] * 30, [prof], "target2")
+
+    pids = list(items.keys())
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=n_workers) as ex:
+        res_list = list(ex.map(_worker_predict_row, [(pid, items[pid]) for pid in pids], chunksize=8))
+    dt_phys = time.perf_counter() - t0
+    sub_phys = {pid: row for pid, row, _, _ in res_list}
+    posts_phys = {pid: post for pid, _, _, post in res_list}
+
+    ml_out = _run_ml_on_items(items, answers)
+    dt_ml, ml_dict = ml_out if ml_out is not None else (0.0, {})
+    sub_ml = {p: ml_dict[p][0] for p in pids} if ml_dict else {}
+    posts_ml = {p: ml_dict[p][1] for p in pids} if ml_dict else {}
+
+    print(f"\n== Extreme 2.6x broadening stress test (n={len(pids)}: 240 random-86 + 120 targeted) ==")
+    for label, sub, posts, dt in [("Physics v2", sub_phys, posts_phys, dt_phys), ("ML pilot", sub_ml, posts_ml, dt_ml)]:
+        if not sub:
+            continue
+        for set_name in ("rand86", "target2", "ALL"):
+            sub_pids = [p for p in pids if set_name == "ALL" or answers[p]["set"] == set_name]
+            sub_ans = {p: answers[p] for p in sub_pids}
+            sub_rows = {p: sub[p] for p in sub_pids}
+            r = score(sub_rows, sub_ans)["hard"]
+            nll = float(np.mean([-np.log(max(posts[p][answers[p]["cascade"]], 1e-12)) for p in sub_pids]))
+            misses = [
+                (
+                    p,
+                    answers[p]["profile"],
+                    answers[p]["cascade"],
+                    (round(float(sub[p]["theta"]), 2), round(float(sub[p]["eps"]), 0), round(float(sub[p]["w0w1"]), 1)),
+                    round(max(posts[p].values()), 3),
+                    round(posts[p][answers[p]["cascade"]], 4),
+                )
+                for p in sub_pids
+                if not _is_near(sub[p], answers[p])
+            ]
+            print(
+                f"  [{label:10s} | {set_name:7s} n={len(sub_pids):3d}] "
+                f"near={r['near']:.3f} exact={r['exact']:.3f} cov2s={r['coverage_2sigma']:.3f} NLL={nll:.4f} misses={len(misses)}"
+            )
+            if misses and set_name == "ALL":
+                maxps = [m[4] for m in misses]
+                ptrues = [m[5] for m in misses]
+                print(f"    miss max_p med={np.median(maxps):.3f}, p(true) med={np.median(ptrues):.4f}: {misses[:12]}")
+
+
+def check_3001(n_workers=6):
+    """Reproduce Claude's exact seed=[3001, ci, pi, j] 480-map audit without touching ML repo."""
+    names = ["th1.10_xi10_eps10", "th1.00_w0.7_xi10_eps10", "th1.08_w0.9_xi10_eps10", "th1.00_xi10_eps9"]
+    idx_map = {r["name"]: r for r in theory_index()}
+    grid = Grid.like("wong2020-low")
+    cas_cache = {n: load_theory(n) for n in names}
+
+    items = []
+    meta = {}
+    k = 0
+    for ci, n in enumerate(names):
+        r = idx_map[n]
+        for pi, prof in enumerate(PROFILES):
+            for j in range(30):
+                rng = np.random.default_rng([3001, ci, pi, j])
+                p = params_for(PROFILES[prof], LEVELS["hard"], rng, jitter=(0.7, 1.3))
+                pe = make_pseudo(cas_cache[n], p, grid=grid, rng=rng, max_nu_gap=0.151)
+                pid = f"c3001_{k:04d}"
+                k += 1
+                items.append((pid, {"bias": pe["bias"], "gate": pe["gate"], "didv": pe["didv"]}))
+                meta[pid] = dict(cascade=n, profile=prof, theta=r["theta"], eps=r["eps"], w0w1=r["w0w1"])
+
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=n_workers) as ex:
+        results = list(ex.map(_worker_predict_row, items, chunksize=8))
+    dt = time.perf_counter() - t0
+
+    print(f"\n== Claude seed=3001 480-map check (Physics v2, {dt:.1f}s on {n_workers} workers) ==")
+    for n in names:
+        c_pids = [pid for pid, m in meta.items() if m["cascade"] == n]
+        by_p = {}
+        tot_near, tot_exact = 0, 0
+        misses = []
+        for pid, row, _, _ in results:
+            if meta[pid]["cascade"] != n:
+                continue
+            ok_n = _is_near(row, meta[pid])
+            ok_e = _is_exact(row, meta[pid])
+            tot_near += int(ok_n)
+            tot_exact += int(ok_e)
+            by_p.setdefault(meta[pid]["profile"], []).append(int(ok_n))
+            if not ok_n:
+                misses.append((meta[pid]["profile"], (row["theta"], row["eps"], row["w0w1"])))
+        prof_str = " ".join(f"{p}={sum(by_p[p])}/{len(by_p[p])}" for p in PROFILES_ORDER)
+        print(f"  {n:22s}: {tot_near:3d}/{len(c_pids)} near, {tot_exact:3d}/{len(c_pids)} exact  ({prof_str})")
+        if misses:
+            print(f"    misses: {misses[:5]}")
+
+
 def main():
     os.environ.setdefault("CASCADE_HUNTERS_DATA", str(ch.io.data_dir()))
     todo = sys.argv[1:] or ["check480", "paired1200", "test", "real"]
     if "check480" in todo:
         check_480()
+    if "check3001" in todo:
+        check_3001()
+    if "stress26" in todo:
+        stress26()
     if "paired1200" in todo:
         paired_1200()
     if "test" in todo:

@@ -27,7 +27,8 @@ from cascade_hunters._pseudoexp import Grid, make_pseudo, nuisance_off
 from .interfaces import AxisFit, NOMINAL_DV, Prediction
 
 
-# Calibrated on dedicated hard synthetic calibration split (seed=1003, 240 hard items; capped <= 350 to avoid NLL runaway).
+# Chosen as a conservative judgment call on seed=1003 (240 hard items had 0 misses across
+# beta=120..400, so NLL decreased monotonically with no interior calibration optimum).
 DEFAULT_BETA = 250.0
 DEFAULT_PRIOR_WEIGHT = 0.005
 MODE_SLACK = 0.01
