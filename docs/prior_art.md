@@ -209,3 +209,75 @@ excises its ±3 meV window. That is a cross-link between D and C that was not in
 [RVNP]: https://arxiv.org/html/2509.05724
 [MITIGATE]: https://arxiv.org/pdf/2507.03086
 [TWIST-NOISE]: https://arxiv.org/pdf/2401.03371
+
+---
+
+## 8. The organiser's own public code
+
+`github.com/anaderix` is Andrey Ustyuzhanin, who set this challenge. Nothing in his repos leaks a
+solution — but two of them tell us what he values, and one states the thesis of our task 3 outright.
+
+### [SPECTRO] `omniscale-ai/studio-kit-spectro` — read the README before writing task 3
+From the challenge's own org. Apache-2.0. Its opening thesis:
+
+> *"Fitting a curve is cheap. Deciding whether the resulting parameter means anything is the
+> entire problem."*
+
+Its three rules:
+
+1. **No parameter without a verdict** — numbers must be defensible months later.
+2. **No threshold without a calibration naming its scored quantity** — a threshold tuned on
+   quantity A cannot be borrowed for quantity B.
+3. **Biased and imprecise are different verdicts** — wrong models and noisy data need different
+   remedies.
+
+Parameters are classified *supported* / *provisional* / *refused*, with refused further split into
+**biased**, **imprecise** or **unidentifiable**. The pipeline is
+`DATASET → ARTEFACT-SCAN → FIT → VERDICT → FINDING`, with `CALIBRATION` feeding VERDICT.
+
+The counter-case it ships is our situation exactly: an unmodelled relaxation biased a fitted
+resistance by **~50 % while χ²ᵣ ≈ 1.1 and misfit ~0.5 %**. *"A wrong model does not always show in
+the residual."*
+
+Now re-read the challenge text with that in hand:
+
+| studio-kit-spectro | Cascade Hunters |
+|---|---|
+| a wrong model does not show in the residual | *"IPT makes the pinned windows narrower and the resets earlier, so check against the QMC reference before you read ε off a fit"* |
+| no threshold without a calibration naming its scored quantity | *"that comparison tests your fit; it is not an input to it"* (`twist_angle_deg`) |
+| no parameter without a verdict | 2σ coverage is a scored metric |
+| biased ≠ imprecise | a high-correlation match can be confidently wrong about ε |
+
+**What to do with it.** Two things, one cheap and one that may decide the panel result:
+
+- *Task 2:* the biased/imprecise split is directly about our σ. If IPT bias is present and we
+  report a tight σ, we are "precise and wrong" and 2σ coverage collapses. The σ must carry the
+  solver-bias term, not just the posterior width.
+- *Task 3:* write the argument in this vocabulary — per-parameter verdict, biased vs imprecise
+  named separately, every threshold stated with the quantity its calibration scored. It is the
+  organiser's published epistemics applied to his own challenge.
+
+### [SDRG] `anaderix/project-sdrg` — he has already built the gap-B surrogate
+A **GNN surrogate for SDRG decimation rules**, trained on exact SDRG runs, replacing the expensive
+exact calculation for disordered long-range spin chains.
+
+Two things we take:
+- it is evidence that a `tbg-ipt` surrogate (§3) is the kind of move he rates;
+- the **validation pattern**: he compares ML-SDRG against exact SDRG on *entanglement entropy* —
+  a physical observable — in both ground-state and finite-temperature regimes. Not on MSE.
+  So validate any cascade surrogate on cascade features (pinned-window width, reset position),
+  never on pixel error.
+
+### Background worth knowing
+`anaderix/mlhep2020-tasks` — he runs ML-in-High-Energy-Physics schools. HEP ML culture is
+likelihood-free inference, nuisance parameters, and coverage. That is the whole design of this
+challenge's scoring, and it explains why 2σ coverage is in the metric at all.
+
+### [PHLOGISTON] `omniscale-ai/studio-kit-phlogiston`
+House style for documenting a study: five artifact kinds (PLAN, DATASET, RUN, COMPARISON,
+LITERATURE), gate scripts, append-only logs, and claims that fail validation if they *"lack a
+quote or a location."* Not a method for us, but a decent shape for the submission writeup.
+
+[SPECTRO]: https://github.com/omniscale-ai/studio-kit-spectro
+[SDRG]: https://github.com/anaderix/project-sdrg
+[PHLOGISTON]: https://github.com/omniscale-ai/studio-kit-phlogiston
