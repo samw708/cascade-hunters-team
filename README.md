@@ -44,6 +44,10 @@ One module each — the split is designed so nobody edits the same file.
 | **C** | inference | `src/ch_team/inference.py`, `harness.py` | posterior, σ, submission CSV, the scoreboard |
 | **D** | real samples | `src/ch_team/realdata.py` | task-3 fits + argument, solver runs, this repo |
 
+Before picking an approach, read [`docs/prior_art.md`](docs/prior_art.md) — prior editions of
+this hackathon were won on the argument rather than a metric, and there are close published
+analogues for both the nuisance problem and the IPT-bias problem.
+
 `src/ch_team/interfaces.py` is the **contract** and is shared. Changing a signature there means
 telling the other three first — everything else is built against it.
 
