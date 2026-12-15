@@ -360,3 +360,34 @@ Biggest gain hard/mixed: resets 0.607 → 0.754, windows 0.475 → 0.800. Collis
 - Cluster centres come from IPT theory. Real samples (and QMC, which moves resets later, per
   `prior_art.md`) may sit off these centres; check before trusting slots on task 3.
 - The band is tracked 3 times per call (each helper re-tracks); 11.7 ms is fine for now.
+
+---
+
+### B-9 · 2026-12-15 · B's features leave Task 2; Day 2 goes to Task 1 and Task 3
+
+**Decision.** B's `Features.vector` is not used for Task 2 (near-hit). B's Day 2 work is the
+Task 1 comparison figures and running the features on the real STM samples for Task 3, then
+pairing with C on feature ablations (which cascade features drive the real fits).
+
+**Why / alternatives.** C's sync message (branch `c/inference` @ `d6e6046`) reports Task 2 at
+1.000 near-hit from the map + 5-axis search + warm-broad template bank (C's figures, not
+re-measured by B: 1200/1200 paired, 0/360 misses at 2.6× broadening, 60/60 exact on dev).
+That matches D-015/D-030: with good axes the matcher saturates, so adding B's vector cannot
+raise near-hit and could add noise. C keeps the 46-slot layout (B-8) as-is for Task 1/3 use and
+will handle NaN masking and ν-vs-mV scaling. Alternative ruled out: keep improving the vector
+for matching (e.g. the broadening fix from B-5/B-7) ahead of Task 1/3 — deprioritised, not
+dropped; it still matters for how reliable the Task 1 figures are on broadened maps.
+
+**If wrong.** If C's 1.000 does not hold on the hidden test split, there is no feature-based
+fallback ready for Task 2. B's vector would need validating as a matcher input then, starting
+from B-8's agreement numbers (0.896 resets / 0.946 windows overall, ~0.75 on hard warm-broad
+and hard/mixed).
+
+**Run.** None by B. Source: C's message; branch and commit verified to exist with
+`git fetch && git log --oneline -1 d6e6046`.
+
+**Numbers.** *not measured* by B (C's numbers quoted above, attributed).
+
+**Breaks / Task 3.** Real data (`wong2020`, `oh2021`, `choi2021natphys`) is untested with any B
+feature so far. Real maps are only approximately mirror symmetric (D-023), so B's sym checks do
+not carry over; RESET_CENTRES come from IPT theory and may not fit real resets (B-8).
