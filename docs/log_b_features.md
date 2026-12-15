@@ -108,3 +108,63 @@ Jump count: upward steps > 15 mV in the same output (inline, same seed).
 - Not yet tried on medium/hard, other profiles, other cascades, or real STM maps. Real maps have
   background slopes and tip artefacts that argmax will pick up; expect worse.
 - Next: stop the flipping (stripe tracking or peak-finding), then measure on many items.
+
+---
+
+### B-4 · 2026-12-15 · Track one band through the columns (Viterbi) instead of argmax
+
+**Decision.** `band_energy_per_column` now follows a single band from column to column with
+dynamic programming (`method="track"`, the new default). v1 is kept as `method="argmax"` so the
+two can be compared on identical items. Partly supersedes B-3 (the method, not the decision to
+build on one per-column sequence).
+
+**Why / alternatives.** B-3's flipping comes from two bands of near-equal brightness overlapping
+(ν ≈ −0.32…+0.32 on seed 7002: old branch fading −4.6 → −21.4 mV, new one entering +21 → +5 mV,
+brightness 0.94–1.0 each). Any per-column rule has to pick one independently in every column,
+so it flickers. Tracking makes a flip cost two moves and a real reset one. Path score =
+brightness (each column scaled to max 1) minus: 0.03/mV sliding down, 0.1/mV moving up ≤ 3 mV,
+flat 0.5 for any bigger upward move (a reset). Costs were **chosen by hand, not tuned**.
+Deferred: per-column peak-finding feeding the tracker (only peaks as candidate energies), and
+tuning the three costs.
+
+**If wrong.** The tracker can stick to the wrong band for many columns if that band is brighter
+along the way (it optimises the whole path), which would hide or shift a reset more
+systematically than v1's one-column flips. Everything downstream (resets, pinned windows,
+branch energies, C's vector) inherits it.
+
+**Run.**
+```
+./.venv/bin/python scripts/b_bench_band.py --n 10 --seed 7300          # paired benchmark
+./.venv/bin/python scripts/b_band_dots.py --level easy --profile noisy-tip --seed 7002   # plot
+```
+Benchmark: 10 items per (level, profile) cell, all 3 levels × 4 profiles = 120 items, each
+cell seed 7300 + 10·level + profile, true axes, both methods on the same items.
+Reference for "agree" = same method on a noise-free, distortion-free render of the same cascade.
+
+**Numbers.** (n=120, paired; JUMP = 15 mV, TOL = 0.15 in ν)
+
+| method | flips/item | resets/item | agree | ms/item |
+|---|---|---|---|---|
+| argmax (v1) | 0.38 | 7.02 | 0.937 | 0.02 |
+| track (v2) | **0.03** | 6.58 | 0.898 | 3.25 |
+
+Paired flips/item, track − argmax: **−0.35 [95 % CI −0.49, −0.22]**.
+Per cell, track flips/item ≤ 0.20 everywhere (argmax 0.10–0.70); argmax agree 0.82–0.99,
+track 0.77–0.95, both lowest on hard/mixed. Full per-cell table: rerun the command above.
+On seed 7002 (B-3's item): v1's resets at ν ≈ ±3.00 were one-column spikes (up then straight
+back down), not resets; track removes them and the extra one near 0, and keeps ±1.32, ±2.47.
+near-hit, per-profile near-hit, cover2s: *not measured* (features feed no matcher yet).
+
+**Breaks / Task 3.**
+- **Lower self-consistency, and where:** of the unmatched resets, track has 94 of 160 at
+  |ν| < 0.5 (argmax 39 of 108). The reset inside the ν ≈ 0 overlap is ambiguous (onset of the
+  new band at ≈ −0.3, or fade of the old one at ≈ +0.3), and noise moves the tracker's switch
+  point within it. Away from ν = 0 track is no worse (|ν| ≥ 2: 60 vs 69 unmatched).
+  → `find_resets` needs an explicit definition for overlapping branches, not "where the
+  tracker switches". Measured by an inline diagnostic over the same 120 items, not a script yet.
+- "agree" rewards *consistent* artefacts: v1's flips at ν ≈ 0 recur in the noise-free render
+  too, so they count as agreement. It is not an accuracy metric; there is no reset ground truth.
+- Small steps (~4 mV) at ν ≈ ±2.9 on seed 7002 might be real resets that the 15 mV threshold
+  misses. Unchecked.
+- 3.25 ms/item is ~150× slower than argmax; irrelevant at current scale (120 items in ~0.4 s).
+- Still nothing on real STM data.
