@@ -1,0 +1,284 @@
+# Lab log
+
+Append-only. One entry per major decision, run, ablation or failure mode. Newest at the bottom.
+Every claim cites a run or a file path. Where a number was not measured, it says **not measured** —
+never inferred.
+
+Companion to [`decisions.md`](decisions.md): that file holds the *decision* and its
+consequence-if-wrong, this file holds the *run* that produced it. `D-nnn` references link them.
+
+**Conventions.** Items are minted by `ch_team.simulate.draw(n, level, profile, seed=...)`, which
+calls the organisers' own `params_for` / `PROFILES` / `LEVELS`; only the seed is ours (range 7000+,
+disjoint from the organisers' 2026). Near-hit = |Δθ| ≤ 0.021, |Δε| ≤ 1.0001, exact w0/w1, matching
+`cascade_hunters.score`. Runtimes are Apple M1, 8 cores.
+
+**Standing gaps** (carried until closed, listed here so they are not silently forgotten):
+- **G-1 — levels.** Everything below except entry 1 was measured at `level="hard"` only. No
+  easy/medium synthetic numbers exist yet. The competition weights easy 1 : medium 2 : hard 3, so
+  the weighted score cannot be stated from our own benchmarks. **Not measured.**
+- **G-2 — cover2s.** We emit no σ yet, so 2σ coverage is **not measured** anywhere below. The
+  organisers' scorer prints `-` for it.
+- **G-3 — reproducibility of inline runs.** Entries 4-12 were run as inline `python -c`, so the
+  seed is recorded but the command is not re-runnable from a path. Entries 2-3 use committed
+  scripts. Promote the inline studies to `scripts/` before relying on them in the writeup.
+
+---
+
+## 2026-12-15 — 1. Baseline reproduced on dev
+
+**Decided.** Take 0.842 (test) as the bar and treat dev as a smoke test only. Alternative ruled
+out: tuning on dev — rejected after the bootstrap below.
+
+**Command.** `python -m cascade_hunters.score cascade-hunters/submissions/baseline_dev.csv`,
+and the live matcher via `scripts/make_submission.py --split dev --baseline`. Organisers' seed.
+
+**Metrics (dev, n=60).** near-hit easy **0.95** / medium **0.75** / hard **0.85**; exact 0.90 /
+0.55 / 0.70; mean |Δθ| 0.005 / 0.015 / 0.010; mean |Δε| 0.00 / 0.10 / 0.05; **overall 0.833**
+(README states 0.833 dev, 0.842 test — reproduced exactly). cover2s **not measured** (G-2).
+Per-profile near-hit (easy/medium/hard), via `harness.by(sub, key="profile")`:
+
+| profile | easy | medium | hard |
+|---|---|---|---|
+| miscalibrated | 0.83 | 0.33 | 0.80 |
+| mixed | 1.00 | 0.75 | 0.60 |
+| noisy-tip | 1.00 | 1.00 | 1.00 |
+| warm-broad | 1.00 | 1.00 | 1.00 |
+
+Runtime: 1.6 s to render all 86 candidates, then ~0 per item.
+
+**Failure modes.** Dev bootstrap 95 % interval **0.729-0.933** (`harness.bootstrap`, 2000 draws) —
+dev cannot resolve anything below ~0.10. On dev the baseline scores hard (0.85) *above* medium
+(0.75), impossible in expectation; pure 20-per-level noise. → D-010, D-026.
+
+---
+
+## 2026-12-15 — 2. Oracle axes: the ceiling
+
+**Decided.** The axis fit is the entry; do not invest in features or a richer matcher to raise
+near-hit. → D-015, later D-030. Alternative ruled out: improving the matcher — ruled out because
+the stock matcher already saturates with correct axes.
+
+**Command.** `python scripts/oracle_axes.py --n 80 --level hard --profile miscalibrated
+--seed 7101`; same script `--n 60 --seed 7201` for the other three profiles.
+
+**Metrics (hard only, G-1).** near-hit / exact:
+
+| profile | null | true gate map | + true bias shift |
+|---|---|---|---|
+| miscalibrated (n=80) | 0.45 / 0.25 | 0.84 / 0.33 | **1.00 / 0.96** |
+| mixed (n=60) | 0.50 / 0.30 | 0.88 / 0.42 | **1.00 / 0.97** |
+| noisy-tip (n=60) | 1.00 / 0.90 | 1.00 / 0.90 | 1.00 / 0.90 |
+| warm-broad (n=60) | 1.00 / 0.93 | 1.00 / 0.93 | 1.00 / 0.93 |
+
+**Caveat.** Unpaired, single seed per row. Entry 7 shows this is ±0.08 at these sizes; the
+gate-only column in particular should be read as ~0.87, not 0.84 (entry 8, paired n=100).
+
+---
+
+## 2026-12-15 — 3. Axis-accuracy sweep
+
+**Decided.** Acceptance target `nu_rms` ≤ 0.02 (**later superseded**, D-024).
+
+**Command.** `PYTHONPATH=scripts python scripts/axis_tolerance.py --n 60 --level hard
+--profile mixed --seed 7301`.
+
+**Metrics (hard/mixed, n=60).** Each axis parameter interpolated from truth (f=0) toward the
+baseline's assumption (f=1):
+
+| f | 0.00 | 0.05 | 0.10 | 0.20 | 0.35 | 0.50 | 0.75 | 1.00 |
+|---|---|---|---|---|---|---|---|---|
+| nu_rms | 0.000 | 0.009 | 0.019 | 0.038 | 0.067 | 0.096 | 0.144 | 0.192 |
+| near | 1.00 | 1.00 | 0.97 | 0.95 | 0.92 | 0.80 | 0.62 | 0.57 |
+| exact | 0.97 | 0.97 | 0.93 | 0.82 | 0.62 | 0.53 | 0.43 | 0.33 |
+
+**Failure mode (identified later).** This sweep calibrated a threshold on a *one-dimensional* error
+family that no real fit produces, and on a proxy blind to two of five parameters. Both flaws fed
+D-016. → entry 5.
+
+---
+
+## 2026-12-15 — 4. Symmetry-based axis fit, v1
+
+**Decided.** Fit the axes by minimising the particle-hole symmetry residual A(w,−ν) = A(−w,ν)
+jointly over (v_cnp, c_nl, de0, gamma_tip); resolve the lever arm per template from each cascade's
+own `nu_max`. → D-021, D-022, D-023.
+
+**Alternatives ruled out.** (a) *Reset anchors at integer filling* — measured: ranking columns by
+frame-to-frame change, only **17 %** of the twelve largest jumps fall within 0.1 of an integer
+filling, offsets to 0.4; an order of magnitude too coarse (seed 8001, noise off). (b) *Sequential
+per-parameter fitting* — measured: scanning `v_cnp` alone on a 0.25 V grid with the other terms
+zeroed gives median |error| **5.02 V** versus **0.155 V** joint, 32× worse (seed 8101, n=15).
+(c) *`edge_scale` alone for the lever arm* — biased −0.2517 V, because `nu_max` is 3.70 (×1),
+3.80 (×13), 3.90 (×32), 4.00 (×40): 62 of 86 cascades never reach ν = 4.
+
+**Command.** Inline (G-3), `simulate.draw(20,'hard','miscalibrated',seed=8101)` + `fit_axes`.
+
+**Metrics.** nu_rms 0.1775 (baseline) → 0.0797 (symmetry only) → **0.0305** (+ per-template lever
+arm); nu_max 0.3127 → 0.1408 → 0.0648; `dv_per_nu` bias −0.2517 → −0.0122 V. Runtime 0.55 s/item.
+Near-hit **not measured** at this version except entry 5's confounded run.
+
+---
+
+## 2026-12-15 — 5. FAILURE: proxy improved, score regressed
+
+**What happened.** v2 of the fit (smoothed objective, iterated symmetry↔lever-arm, 5 restarts)
+improved nu_rms 0.0305 → **0.0191**, meeting D-016. End-to-end near-hit then *fell*.
+
+**Command.** v1 end-to-end: inline, `seed=8201`, n=40/profile → miscalibrated 0.50 → 0.80,
+mixed 0.60 → 0.85 (null → fit). v2 end-to-end: inline, **`seed=8301`**, n=25/profile →
+miscalibrated 0.64 → 0.52, mixed 0.32 → 0.28, noisy-tip 1.00 → 0.96, warm-broad 1.00 → 1.00.
+Runtime 4.43 s/item. cover2s **not measured**.
+
+**Failure modes — three, all methodological.**
+1. **Blind proxy.** `nu_rms` measures the *filling* axis; `gamma_tip` shifts the *energy* axis, so
+   two of five fitted parameters lie in its null space. → D-024 supersedes D-016.
+2. **Confounded comparison.** The fit version *and* the seed changed between the two runs, so the
+   regression was unattributable. → D-026.
+3. **Missed free signal.** `noisy-tip` 1.00 → 0.96 — a profile with no axis distortion, where a
+   correction can only harm — was visible and not checked. → D-027.
+
+---
+
+## 2026-12-15 — 6. Ablation: which correction does the damage
+
+**Command.** Inline (G-3), `seed=8201`, n=20/profile, arms share identical items.
+
+**Metrics (hard, near-hit).**
+
+| arm | miscalibrated | mixed |
+|---|---|---|
+| null | 0.55 | 0.70 |
+| fit, gate only | 1.00 | 0.95 |
+| fit, gate + bias | 0.65 | 0.65 |
+| oracle, gate only | 1.00 | 1.00 |
+| oracle, all five | 1.00 | 1.00 |
+
+**Caveat.** n=20, single seed. Entry 8 repeats it paired at n=100; the gate-only rows there are
+0.890/0.870, not 1.00 — these values were a favourable draw.
+
+---
+
+## 2026-12-15 — 7. Seed-variance check
+
+**Command.** Inline (G-3), fixed arm (oracle, gate only), hard/miscalibrated, n=25, seeds
+7101 / 8201 / 8301 / 8401 / 8501.
+
+**Metrics.** near-hit **0.84 / 0.96 / 0.80 / 0.92 / 0.80**. Spread ±0.08 for an unchanged arm.
+
+**Conclusion.** Resolves the entry-2-vs-entry-6 contradiction: both the 0.84 and the 1.00 were
+draws from one distribution. Every single-seed n≈20-25 number in entries 2, 5 and 6 is
+non-evidence. → D-026.
+
+---
+
+## 2026-12-15 — 8. Paired subset lattice, n=100
+
+**Command.** Inline (G-3), seeds 8201+8301+8401+8501 × 25 = 100 hard/miscalibrated items,
+identical items through all six arms, fit computed once per item.
+
+**Metrics.** near-hit, paired Δ vs null with 95 % CI:
+
+| arm | near | paired Δ |
+|---|---|---|
+| null | 0.530 | — |
+| fit, gate only | 0.890 | +0.360 ± 0.113 |
+| fit, gate + de0 | 0.880 | +0.350 ± 0.113 |
+| fit, all five | 0.640 | +0.110 ± 0.130 |
+| oracle, gate only | 0.870 | +0.340 ± 0.116 |
+| oracle, all five | 0.990 | +0.460 ± 0.102 |
+
+**Decided.** Ship gate-only; gate the bias axis off (D-025, later superseded by D-031). The fitted
+gate correction is statistically indistinguishable from the perfect one (0.890 vs 0.870).
+
+---
+
+## 2026-12-15 — 9. Noise injection: the bar for `gamma_tip`
+
+**Command.** Inline (G-3), oracle axes + N(0, σ) on true `gamma_tip`, paired n=100 (seeds
+8201/8301/8401/8501), reference = oracle gate-only at 0.870.
+
+**Metrics.** near-hit / paired Δ: σ=0 → 0.990/+0.120±0.064; 0.2 → 0.990/+0.120; 0.4 →
+0.970/+0.100±0.059; 0.8 → 0.910/+0.040±0.073; 1.3 → 0.870/+0.000±0.084; 2.0 → 0.630/−0.240±0.105.
+
+**Decided.** Bar of σ ≤ 0.4 (D-029, later superseded by D-031).
+
+---
+
+## 2026-12-15 — 10. `gamma_tip` residual distribution
+
+**Command.** Inline (G-3), `cache.fit_many` over the same 100 items.
+
+**Metrics.** |err| median **1.377**, q75 2.312, q90 3.254, q95 3.432, max 4.270; mean **+0.630**
+(biased); std 1.777. **82 %** of items exceed the 0.4 bar, **33 %** exceed 2.0. corr(de0 err,
+gamma err) = −0.07.
+
+**Failure mode.** The residual is heavy-tailed, so a Gaussian σ=1.3 injection (entry 9, Δ=+0.000)
+understates the damage of the real fit (entry 8, Δ=−0.25 vs gate-only). Median survivable, large
+minority catastrophic. Not cross-parameter coupling. In the organiser's vocabulary this is
+**imprecise**, not biased — relevant to the Task 3 verdict framing.
+
+---
+
+## 2026-12-15 — 11. Profile over `gamma_tip` instead of estimating it
+
+**Decided.** `nuisance.match_profiled()` scans 11 values over [−2.5, 2.5] meV/ν, re-renders the
+bias axis, scores all 86 templates and keeps each template's best — a profile likelihood over the
+nuisance. → D-031, supersedes D-025 and D-029.
+
+**Alternative ruled out.** *Averaging* over the grid (a marginal rather than profile likelihood):
+0.920 vs 0.990. The correlation statistic is not a proper likelihood, so averaging dilutes the peak.
+Also ruled out: improving the `gamma_tip` estimator — entry 10 shows a 3× improvement would be
+needed, and profiling makes it unnecessary.
+
+**Provenance.** `docs/prior_art.md` item 3, which we had drifted from: marginalise over the nuisance
+rather than correcting by a point estimate.
+
+**Command.** Inline (G-3), paired n=100, seeds 8201/8301/8401/8501, hard/miscalibrated.
+
+**Metrics.** fit gate-only 0.890 → **profiled 0.990** (+0.100 ± 0.065); averaged 0.920
+(+0.030 ± 0.044); oracle all-five 0.990. Profiling reaches the oracle ceiling exactly.
+Runtime: 11 extra matcher passes per item, milliseconds. cover2s **not measured**.
+
+---
+
+## 2026-12-15 — 12. FAILURE: do-no-harm screen blocks promotion
+
+**Command.** Inline (G-3), `seed=8201`, n=25 per profile, hard, paired, `cache.fit_many` + arms
+{null, fit gate-only, profiled}.
+
+**Metrics (hard, near-hit).**
+
+| profile | null | gate-only | profiled | paired Δ (profiled − gate-only) |
+|---|---|---|---|---|
+| miscalibrated | 0.56 | 1.00 | 1.00 | +0.000 ± 0.000 (+0 items) |
+| mixed | 0.64 | 0.92 | 1.00 | +0.080 ± 0.109 (+2 items) |
+| **noisy-tip** | **1.00** | **0.88** | **0.88** | +0.000 ± 0.000 |
+| warm-broad | 1.00 | 1.00 | 1.00 | +0.000 ± 0.000 |
+| mean | 0.800 | 0.950 | 0.970 | |
+
+**Failure mode.** `noisy-tip` regresses **1.00 → 0.88** (−3 items) under the fitted gate
+correction. These items carry no axis distortion, so the fit is inventing corrections where none
+exist. Profiling does not rescue it — the damage is in the gate fit, not `gamma_tip`. **Promotion
+blocked per D-027.** The hard-tier mean of 0.970 is therefore not a promotable result.
+
+**Next.** Select between nominal and fitted axes by best template correlation — model selection on
+the matcher's own statistic, one extra pass. Then re-screen, then decide at n=400 (D-026).
+
+**Task 3 caveat.** Everything above relies on exact particle-hole symmetry, which holds by
+construction for pseudo-experiments (the ν<0 side *is* the mirror). On real samples strain and
+disorder break it, so the symmetry objective may not transfer — the reset-anchor route (entry 4,
+alternative a) may have to be revived for Task 3 despite being too coarse here.
+
+---
+
+## 2026-12-15 — 13. Infrastructure: fit cache
+
+**Decided.** Cache fits keyed by (item content hash, hash of `nuisance.py` + `interfaces.py`), so a
+code edit invalidates every entry. → D-028.
+
+**Command.** `ch_team.cache.fit_many`, 16 items, hard/miscalibrated, seed 8201.
+
+**Metrics.** cold **21.7 s** (1.36 s/item, 8 workers) vs 4.43 s/item single-process; warm
+**0.003 s** (≈8300× faster); results bit-identical across calls. Source hash `e325e94618a5`.
+
+---
