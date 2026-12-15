@@ -536,3 +536,88 @@ forensics and did not look. The cheapest diagnostic available is "did I break wh
 **If wrong.** Occasional false blocks from noise; the paired CI distinguishes them.
 
 ---
+## D-028 — Fit cache keyed by (item hash, fit-source hash)
+*2026-12-15 · Samuel · active*
+
+**Context.** `fit_axes` costs 4.4 s/item; applying a fit costs milliseconds. Every ablation was
+re-paying the fit, which is why the subset-lattice study that diagnosed D-025 ran a day late.
+
+**Decision.** `ch_team.cache` stores each fit on disk under `(item content hash, hash of
+nuisance.py + interfaces.py)`. `fit_many()` fills misses across processes. Editing the fitting code
+invalidates every entry automatically.
+
+**Why.** Measured: 4.4 → 1.36 s/item cold on 8 workers, and **8300x** on a warm cache (21.7 s → 3 ms
+for 16 items). That makes the full fitted x oracle x correction-subset lattice the default rather
+than a luxury, which is the only reason D-029 below was affordable.
+
+**If wrong.** A stale key would score old fits against new code. The source hash guards it; the
+symptom would be an impossible result, so check the key before theorising.
+
+---
+
+## D-029 — `gamma_tip` must reach sigma <= 0.4 meV per filling to be worth applying
+*2026-12-15 · Samuel · active*
+
+**Context.** D-025 gated the bias axis off but left +0.12 near-hit unclaimed. Before trying to
+improve the estimator, establish what accuracy would actually pay — the discipline D-024 demands.
+
+**Decision.** The bias-axis correction ships only when `gamma_tip` residuals satisfy
+sigma <= 0.4 meV per unit filling **and** fewer than ~5 % of items exceed 2.0.
+
+**Why.** Noise injection on oracle axes, paired, n = 100 hard/miscalibrated, adding N(0, sigma) to
+the true `gamma_tip`, against the 0.870 gate-only reference:
+
+| sigma | near | paired Δ |
+|---|---|---|
+| 0.0 | 0.990 | +0.120 ± 0.064 |
+| 0.2 | 0.990 | +0.120 ± 0.064 |
+| 0.4 | 0.970 | +0.100 ± 0.059 |
+| 0.8 | 0.910 | +0.040 ± 0.073 |
+| 1.3 | 0.870 | +0.000 ± 0.084 |
+| 2.0 | 0.630 | −0.240 ± 0.105 |
+
+Nearly all the value survives to sigma = 0.4 and the correction is break-even at 1.3.
+
+**And the current fit is far outside that.** Its actual `gamma_tip` residuals: median |err| 1.38,
+p90 3.25, max 4.27, mean +0.63 (biased). **82 % of items exceed the 0.4 bar and 33 % exceed 2.0** —
+i.e. a third of items land in the actively destructive zone. This also explains why real `fit_full`
+lost 0.25 while a Gaussian sigma = 1.3 injection lost nothing: the real residual is heavy-tailed, so
+the median is survivable and a large minority are catastrophic. `de0` and `gamma_tip` errors are
+uncorrelated (−0.07), so this is not cross-parameter coupling — `gamma_tip` is simply not
+identified by the symmetry objective, which constrains it only weakly.
+
+**If wrong.** We forgo +0.12. Acceptable while 33 % of items would be made worse.
+
+---
+
+## D-030 — Specialise: depth on the axis fit, do-no-harm everywhere else
+*2026-12-15 · Samuel · active*
+
+**Context.** Whether to pursue excellence in one component or competence across all four.
+
+**Decision.** Concentrate depth on the axis fit, and specifically now on `gamma_tip`. Do **not**
+invest in better features or a richer posterior for the purpose of raising near-hit rate. Every
+other component is held to a do-no-harm bar (D-027) and ships the identity rather than an
+unvalidated estimate (D-025).
+
+**Why.** With true axes the *stock* correlation matcher scores 0.990 (D-025 table), so no amount of
+work downstream can exceed that — depth there is provably wasted. The remaining headroom is
+0.890 → 0.990 and it is entirely `gamma_tip` (D-029).
+
+The caveat is the important half, and it is measured: in a serial pipeline a bad component does not
+dilute a good one, it **destroys** it. A perfect gate fit plus a bad bias estimate scores 0.640,
+*worse* than a perfect gate fit plus nothing (0.890). So the rule is not "be average elsewhere" —
+average is safe — it is **never ship a component that performs worse than its own absence**, which
+is exactly what an unvalidated estimate on a blind proxy looks like from the inside.
+
+Secondary support: prior editions of this hackathon were won by focused single-idea entries that
+reported their own failure modes, not by broad ones.
+
+**Consequence for the team.** B's features and C's posterior are no longer on the critical path for
+score; their value is task 1, calibrated sigma, and the submission mechanics. This reallocates other
+people's remaining two days and must be communicated, not just logged.
+
+**If wrong.** If `gamma_tip` proves unreachable, we finish at ~0.89 on the hard tier with spare
+capacity that should then go to the task-3 argument, where the panel prizes are decided.
+
+---
