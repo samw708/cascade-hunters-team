@@ -17,8 +17,7 @@ Suggested order of attack (cheapest first):
 Fit on the data alone - the nominal calibration in meta.json is the *reported* one, i.e. wrong.
 """
 import numpy as np
-from scipy.interpolate import RegularGridInterpolator
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, map_coordinates
 from scipy.optimize import minimize
 
 from .interfaces import AxisFit, NOMINAL_DV
@@ -45,8 +44,29 @@ def edge_scale(gate, v_cnp=0.0, c_nl=0.0):
     return span / (2 * NU_MAX)
 
 
-def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=81, n_w=101,
-                      smooth_meV=1.5):
+def prepare_map(didv, bias, gate, smooth_meV=1.5):
+    """Everything in the symmetry objective that does not depend on the axis parameters.
+
+    Hoisted out because `fit_axes` evaluates the objective ~5000 times per item and was re-smoothing
+    the same unchanging array every single call. Both axes are uniform grids (bias is a linspace,
+    gate a contiguous slice of one), so sample points map to fractional indices by arithmetic and
+    `map_coordinates` replaces a generic interpolator's per-call searchsorted.
+    """
+    bias = np.asarray(bias, float); gate = np.asarray(gate, float)
+    M = normalise(didv)
+    if smooth_meV:
+        M = gaussian_filter1d(M, smooth_meV / abs(bias[1] - bias[0]), axis=0)
+    return dict(M=M, b0=bias[0], db=bias[1] - bias[0], g0=gate[0],
+                dg=(gate[-1] - gate[0]) / (len(gate) - 1), bias=bias, gate=gate)
+
+
+def _sample(prep, w, gate):
+    """Bilinear sample of the prepared map at (energy, gate) in physical units; NaN outside."""
+    idx = np.stack([(w - prep["b0"]) / prep["db"], (gate - prep["g0"]) / prep["dg"]])
+    return map_coordinates(prep["M"], idx, order=1, mode="constant", cval=np.nan, prefilter=False)
+
+
+def symmetry_residual(prep, axes, nu_lim=3.5, w_lim=55.0, n_nu=81, n_w=101):
     """RMS mismatch between D(w, nu) and D(-w, -nu) under a candidate axis fit.
 
     The cascades are built by particle-hole mirroring, A(w, -nu) = A(-w, nu), so the measured map
@@ -57,20 +77,15 @@ def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=81, n
     of the symmetry entirely and must come from `edge_scale` or from the template match. It does
     constrain `c_nl` (curvature breaks the oddness), `de0` (even in nu) and `gamma_tip` (odd).
     """
-    bias = np.asarray(bias, float)
-    M = normalise(didv)
-    if smooth_meV:                      # hard items carry ~7 % white noise; smoothing sharpens the minimum
-        M = gaussian_filter1d(M, smooth_meV / abs(bias[1] - bias[0]), axis=0)
-    f = RegularGridInterpolator((bias, np.asarray(gate, float)), M,
-                                bounds_error=False, fill_value=np.nan)
+    gate = prep["gate"]
     nu = axes.nu(gate)
     lim = min(nu_lim, abs(nu[0]), abs(nu[-1]) ) * 0.98
     g = np.linspace(-lim, lim, n_nu)
     w = np.linspace(-w_lim, w_lim, n_w)
     W, N = np.meshgrid(w, g, indexing="ij")
     gate_of = lambda n: axes.v_cnp + n * axes.dv_per_nu + axes.c_nl * n ** 2
-    A = f(np.stack([W + axes.de0 + axes.gamma_tip * N, gate_of(N)], -1))
-    B = f(np.stack([-W + axes.de0 - axes.gamma_tip * N, gate_of(-N)], -1))
+    A = _sample(prep, W + axes.de0 + axes.gamma_tip * N, gate_of(N))
+    B = _sample(prep, -W + axes.de0 - axes.gamma_tip * N, gate_of(-N))
     m = np.isfinite(A) & np.isfinite(B)
     if m.sum() < 0.2 * A.size:
         return np.inf
@@ -91,6 +106,7 @@ def fit_axes(pe, restarts=5, matcher=None) -> AxisFit:
     one axis parameter the template match can resolve better than we can.
     """
     bias, gate, didv = pe["bias"], pe["gate"], pe["didv"]
+    prep = prepare_map(didv, bias, gate)          # hoisted: identical for every objective call
     mid = 0.5 * (gate[0] + gate[-1])          # the span is centred on the CNP, so this is a seed
     dv, x = edge_scale(gate), np.array([mid, 0.0, 0.0, 0.0])
     scores, fun = None, np.inf
@@ -100,7 +116,7 @@ def fit_axes(pe, restarts=5, matcher=None) -> AxisFit:
             v_cnp, c_nl, de0, gamma = z
             if abs(c_nl) > 0.4 or abs(de0) > 4.0 or abs(gamma) > 3.0:
                 return np.inf
-            return symmetry_residual(didv, bias, gate, AxisFit(v_cnp, dv, c_nl, de0, gamma))
+            return symmetry_residual(prep, AxisFit(v_cnp, dv, c_nl, de0, gamma))
 
         best = None
         seeds = [x] + [np.array([mid + d, 0.0, 0.0, 0.0]) for d in (-1.5, 1.5, -0.5, 0.5)]
