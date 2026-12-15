@@ -729,3 +729,66 @@ across a device and ignores strain (0.2-0.3 %), which changes A_moire at the 1 %
 1.21° caption notes "a dip of unknown origin at E_F at all carrier densities"; the detector still
 found sharp ν = ±4 edges and a centred CNP, but a persistent zero-bias dip is the kind of feature
 that could mislead it elsewhere.
+
+## 2026-12-15 — 22. θ² test on Choi 2021's raw folders: mostly fails; the lever arm is precise but biased low
+
+**Decided.** Record the pre-registered result as it came out: 1 pass, 4 fails, 3 refusals. Revise
+the claim for `realaxes.fit_gate_axis` from "within 4 %" to "reproducible to ~2 %, biased low by
+1-10 % depending on device". The verdict "supported" means internally consistent (sharp edges,
+centred CNP), not accurate; it cannot see a bias against an external reference. `realaxes.py`
+unchanged (since `672533d`); no rule is altered after seeing these results.
+
+**Data.** Zenodo 5173159 (Choi et al., Nat. Phys. 2021, CC BY 4.0, `data.zip` md5
+`c218a01a2dda111eefca3947bbaa5b9e`): raw Nanonis point spectra, one bias sweep per gate. Captions
+(arXiv:2102.02209) give one device and one graphite gate at several local angles: Fig4f/g/h/i
+1.07° at 2/7/9.5/20 K, 0 T; Fig2f/g/h 1.23/1.17/1.15° at 8 T; Fig1c 1.32° at 7 T, AB site. The
+organisers converted only Fig4a (1.06°).
+
+**Command.** `PYTHONPATH=src python scripts/real_choi_twist.py --zip ~/ch-data-scout/choi2021/data.zip --work ~/ch-data-scout/choi2021/extracted`
+
+**Loader check (before any test folder was fitted).** Reading lock-in X gave correlation 0.58 with
+the organisers' Fig4a; they used Y (correlation 1.000000, ratio 1). Fixed, after seeing Fig4a
+only: dI/dV = |X + iY|, phase-independent because the other folders come from other sessions;
+correlation 0.99976 with their Fig4a, gate identical, bias within 1e-5 mV. Side effect: Fig4a reads
+1.255 V/ν through this loader against 1.283 from the organisers' Y map, so the channel choice
+alone moves the lever arm by −2.2 %.
+
+**Protocol.** Each folder run once; pass = within 5 % of 1.287 × (θ/1.06)² (the organisers'
+1.06° calibration); a refusal is not a pass.
+
+**Metrics.**
+
+| folder | θ | conditions | predicted | fit [V/ν] | error | result |
+|---|---|---|---|---|---|---|
+| Fig4f | 1.07° | 0 T, 2 K | 1.311 | — | — | refused (one-sided, −8..1.95 V) |
+| Fig4g | 1.07° | 0 T, 7 K | 1.311 | 1.225 ± 0.020 | −6.6 % | **FAIL** (verdict supported) |
+| Fig4h | 1.07° | 0 T, 9.5 K | 1.311 | 1.181 ± 0.027 | −9.9 % | **FAIL** (verdict supported) |
+| Fig4i | 1.07° | 0 T, 20 K | 1.311 | 1.209 ± 0.018 | −7.8 % | **FAIL** (verdict supported) |
+| Fig2f | 1.23° | 8 T | 1.733 | 1.785 ± 0.029 | +3.0 % | PASS (provisional) |
+| Fig2g | 1.17° | 8 T | 1.568 | 1.478 ± 0.025 | −5.7 % | **FAIL** (provisional) |
+| Fig2h | 1.15° | 8 T | 1.515 | — | — | refused (no contrast, 0.46) |
+| Fig1c | 1.32° | 7 T | 1.996 | — | — | refused (no bracketing pair) |
+
+Three fails carry the verdict "supported": confident wrong answers against this reference, the
+failure the criterion was written to catch.
+
+**Diagnosis (post hoc; explains, does not rescue).** Scan truncation is ruled out: at 1.07° the
+ν = +4 dip sits at 4.8-4.9 V and conductance has recovered by 5.3 V, inside the −6..6 V scan.
+Hole-side half-span (CNP − V(ν = −4))/4: Fig4a (1.06°, Nov 2020) 1.250; Fig4f (1.07°, Aug 2020,
+2 K) 1.240; Fig4g (7 K) 1.225. So the method is consistent to ~2 % across sessions and
+temperature on this device, and the fails decompose into (1) the method reading ~2.5 % below the
+paper calibration already at 1.06° (part of it the lock-in channel), (2) the θ² step 1.06 → 1.07°,
+only +1.9 %, which is inside the ±0.01° angle uncertainty (the test was nearly blind by design and
+should have been seen as such before running), and (3) ~2 % between sessions. The 1.17° fail and
+the 1.23° pass at 8 T straddle the band at −5.7 / +3.0 %.
+
+**Revised summary of the lever arm (entries 18-22).** Against the paper calibrations: −0.3 to
+−1.7 % (4 panels). Against θ²: −3.9 % (Wong 1.21°), +3.0, −5.7, −6.6, −7.8, −9.9 % (Choi).
+Same-device reproducibility: ~2 %. Refused: 8 maps. Precise but biased low, by an amount that
+depends on device and conditions and that the verdict does not detect.
+
+**Failure modes and what would fix them.** (1) The bias: dips probably sit inside the true
+ν = ±4 edges and move further in with temperature; a model of the gap shape, or locating the edges
+rather than the minima, is the next thing to try, on held-out data. (2) The verdict should carry
+an explicit "accuracy unverified" flag unless an external reference exists. (3) The θ² test needs
+angle steps large enough that θ² changes by more than the angle uncertainty (≥ 0.05°).

@@ -106,7 +106,7 @@ def fig_tip_gating():
     _save(fig, "a_tip_gating.png")
 
 
-def fig_lever_arm(twist_data):
+def fig_lever_arm(twist_data, choi_work=None):
     rows = []
     for ds, p, label in (("wong2020", "fig1c_low_res", "Wong 2020 Fig. 1c"), ("oh2021", "fig1c", "Oh 2021 Fig. 1c"),
                          ("choi2021natphys", "fig4a", "Choi 2021 Fig. 4a"), ("wong2020", "fig3a", "Wong 2020 Fig. 3a  (held out)")):
@@ -119,7 +119,17 @@ def fig_lever_arm(twist_data):
         a = fit_gate_axis(pe); pred = 9.48 * (1.21 / 1.06) ** 2
         rows.append(("Wong 2020 Ext. Fig. 4, 1.21°  (held out)", 100 * (a.dv_per_nu / pred - 1),
                      100 * a.sigma["dv_per_nu"] / pred, "θ² prediction"))
-    fig, ax = plt.subplots(figsize=(10, 4.2), constrained_layout=True)
+    if choi_work:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from real_choi_twist import load_folder
+        w = Path(choi_work).expanduser()
+        for folder, th, cond in (("Fig4/Fig4g", 1.07, "7 K"), ("Fig4/Fig4h", 1.07, "9.5 K"), ("Fig4/Fig4i", 1.07, "20 K"),
+                                 ("Fig2/Fig2f", 1.23, "8 T"), ("Fig2/Fig2g", 1.17, "8 T")):
+            a = fit_gate_axis(load_folder(w / folder)); pred = 1.287 * (th / 1.06) ** 2
+            rows.append((f"Choi 2021 {folder.split('/')[1][3:]}, {th:.2f}°, {cond}  (held out)",
+                         100 * (a.dv_per_nu / pred - 1), 100 * a.sigma["dv_per_nu"] / pred, "θ² prediction"))
+    fig, ax = plt.subplots(figsize=(10, 0.55 * len(rows) + 1.9), constrained_layout=True)
     y = np.arange(len(rows))[::-1]
     ax.axvspan(-5, 5, color="#f2f2f2", zorder=0)
     ax.axvline(0, color=INK2, lw=1)
@@ -130,16 +140,17 @@ def fig_lever_arm(twist_data):
         ax.text(err, yi + 0.28, f"{err:+.1f} %".replace("-", "−"), ha="center", color=INK, fontsize=10)
     ax.set_yticks(y, [r[0] for r in rows]); ax.tick_params(axis="y", length=0, labelcolor=INK)
     ax.spines["left"].set_visible(False)
-    ax.set_xlim(-12, 18)
+    ax.set_xlim(-14, 18)
     ax.set_xlabel("Lever arm from the data, error vs reference (%)")
     # off-scale comparison for Wong Fig. 1c
     yw = y[0]
     ax.annotate("C's template search +15 %  →", xy=(17.8, yw - 0.32), ha="right", va="center", color=ORANGE, fontsize=10)
     ax.annotate("our synthetic-tuned fit +40 %  →", xy=(17.8, yw - 0.62), ha="right", va="center", color=GREY, fontsize=10)
-    ax.text(-11.6, y[-1] - 0.75, "shaded: ±5 %", color=INK2, fontsize=9)
+    ax.text(-13.6, y[-1] - 0.75, "shaded: ±5 % (the pass band)", color=INK2, fontsize=9)
     ax.set_ylim(y[-1] - 0.9, y[0] + 0.6)
-    ax.set_title("Template-free lever arm on real STM maps: within 4 % everywhere it does not refuse\n"
-                 "(blue: vs the paper's gate calibration; black: vs the θ² prediction from the authors' twist angle)",
+    ax.set_title("Template-free lever arm on real STM maps: reproducible to ~2 %, but biased low by 1-10 %\n"
+                 "(blue: vs the paper's gate calibration; black: vs the θ² prediction from the authors' twist angle;\n"
+                 "not shown: 8 maps the method refused - one-sided scans, no zero-bias contrast, out-of-range edges)",
                  loc="left", fontsize=11)
     _save(fig, "a_lever_arm.png")
 
@@ -210,9 +221,10 @@ def fig_a_vs_c():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--twist-data", default=None, help="dir with Wong 2020 ext_fig_4b_* (scripts/real_twist_scaling.py)")
+    ap.add_argument("--choi-work", default=None, help="extracted Choi 2021 folders (scripts/real_choi_twist.py)")
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
-    fig_zero_bias(); fig_tip_gating(); fig_lever_arm(a.twist_data); fig_theta_scaling(a.twist_data); fig_a_vs_c()
+    fig_zero_bias(); fig_tip_gating(); fig_lever_arm(a.twist_data, a.choi_work); fig_theta_scaling(a.twist_data); fig_a_vs_c()
 
 
 if __name__ == "__main__":
