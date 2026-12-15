@@ -183,7 +183,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 
 ### 1. Worst-Case `2.6×` Broadening Stress Test (`stress26`, `n = 360`)
 - **Why run:** Physics v2's `hard` bank uses `2×` nominal broadening (`T_exp=5.0, V_mod=2.5, sigma_E=2.0, sigma_nu=0.05`), whereas `_pseudo_set.params_for(..., jitter=(0.7, 1.3))` can push `hard` items up to `2.6×` (`T_exp=6.5, V_mod=3.25, sigma_E=2.6, sigma_nu=0.065, r_cf=0.30`).
-- **Command:** `./.venv/bin/python scripts/validate_c_v2.py stress26`
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py stress26 --ml-root ../cascade-hunters-ml`
   - **Set A (`seed=8888`, `240` maps across random cascades: `120` `warm-broad` + `120` `mixed`):**
     - Physics v2: `near = 1.000 (0 misses)`, `exact = 0.967`, `cov2s = 1.000`, `NLL = 0.0534`
     - ML pilot: `near = 1.000 (0 misses)`, `exact = 0.979`, `cov2s = 0.996`, `NLL = 0.0488`
@@ -193,6 +193,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - **Combined (`ALL`, `n = 360`):**
     - Physics v2: **`near = 1.000 (0 misses)`**, `exact = 0.978`, `cov2s = 1.000`, `NLL = 0.0364`
     - ML pilot: **`near = 1.000 (0 misses)`**, `exact = 0.983`, `cov2s = 0.994`, `NLL = 0.0575`
+  - **Calibration nuance:** Combined NLL (`0.0364` vs. `0.0575`) does **not** prove Physics v2 is better calibrated overall—on the `240` random-86 maps ML had slightly lower NLL (`0.0488` vs. `0.0534`), and the combined NLL gap is driven by the `120` maps of just two targeted cascades (with `DEFAULT_BETA = 250.0` hand-picked, not NLL-calibrated).
 
 ### 2. Reproduction of Claude's Exact `seed=3001` Audit (`check3001`, `n = 480`)
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py check3001` (`46.0s` on 6 workers)
@@ -201,8 +202,9 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - `th1.08_w0.9_xi10_eps10`: **`120/120` near, `120/120` exact** (`30/30` every profile)
   - `th1.00_xi10_eps9`: **`120/120` near, `119/120` exact** (`30/30` every profile)
 
-### 3. Task 2 Submission Verdict
-- **Physics v2 (`src/ch_team/inference.py` → `submissions/c_physics_v2.csv`)** passed the extreme `2.6×` broadening corner with **`0/360` misses** (`NLL = 0.0364`), tied the ML pilot `1200/1200` on fresh held-out ground truth (`seed=7777`), cleared `480/480` on both `seed=3001` and `seed=3002`, and agrees `240/240` near (`238/240` exact) with ML on the hidden test set — without requiring `torch`, committed weights, or the `clip_gate` shortcut.
+### 3. Task 2 Submission Verdict (and Independent Fable Audit Note)
+- **Independent Fable audit notes (not re-run locally):** Claude Fable independently tested `516` extreme-broadening maps (`seed=9191`), reporting `516/516` near and `516/516` coverage for Physics v2 vs. `516/516` near with `5` coverage misses for ML; Fable also traced `pe_4407` showing ML jumped to off-grid `(1.02, 9, 0.9)` (`eps=9` does not exist at `w0w1=0.9`) by `0.0112` > `0.01` slack, while Physics v2 kept every test prediction on-grid.
+- **Physics v2 (`src/ch_team/inference.py` → `submissions/c_physics_v2.csv`)** passed the extreme `2.6×` broadening corner with **`0/360` misses**, tied the ML pilot `1200/1200` on fresh held-out ground truth (`seed=7777`), cleared `480/480` on both `seed=3001` and `seed=3002`, and agrees `240/240` near (`238/240` exact) with ML on the hidden test set — without requiring `torch`, committed weights, or the `clip_gate` shortcut.
 
 
 

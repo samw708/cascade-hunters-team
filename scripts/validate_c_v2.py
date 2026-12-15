@@ -1,14 +1,14 @@
-"""Fresh-seed, paired validation suite for Physics v2 vs Baseline & ML (Role C).
+"""Fresh-seed, paired validation suite for Physics v2 vs Baseline & optional ML checkout (Role C).
 
 Usage:
-    ./.venv/bin/python scripts/validate_c_v2.py [check480] [paired1200] [test] [real]
+    ./.venv/bin/python scripts/validate_c_v2.py [check480] [paired1200] [test] [real] [--ml-root PATH]
 """
+import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
 import os
 import pickle
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -23,9 +23,6 @@ from ch_team import harness
 from ch_team.inference import infer, predict, write_submission
 
 PROFILES_ORDER = ("noisy-tip", "warm-broad", "miscalibrated", "mixed")
-ML_ROOT = Path(__file__).resolve().parents[2] / "cascade-hunters-ml"
-ML_PYTHON = ML_ROOT / ".venv" / "bin" / "python"
-ML_CSV = ML_ROOT / "submissions" / "c_ml_pilot.csv"
 
 
 def _worker_predict_row(item):
@@ -103,9 +100,14 @@ def check_480(seed=3002, n_per_profile=30, n_workers=6):
             print(f"    misses: {misses[:5]}")
 
 
-def _run_ml_on_items(items, answers):
-    """Run Claude's ML model in its own venv on identical pickled items."""
-    if not ML_PYTHON.exists():
+def _run_ml_on_items(items, ml_root=None):
+    """Optionally run an external ML checkout's mlpost model on identical pickled items."""
+    if ml_root is None:
+        return None
+    ml_root = Path(ml_root)
+    ml_python = ml_root / ".venv" / "bin" / "python"
+    if not ml_python.exists():
+        print(f"ML python not found at {ml_python}; skipping ML comparison.")
         return None
     with tempfile.TemporaryDirectory() as td:
         in_pkl = Path(td) / "items.pkl"
@@ -132,12 +134,12 @@ def _run_ml_on_items(items, answers):
             "    out[pid] = (row, {n: float(probs[i, j]) for j, n in enumerate(names)})\n"
             f"pickle.dump((dt, out), open({str(out_pkl)!r}, 'wb'))\n"
         )
-        subprocess.run([str(ML_PYTHON), "-c", code], cwd=str(ML_ROOT), check=True)
+        subprocess.run([str(ml_python), "-c", code], cwd=str(ml_root), check=True)
         with open(out_pkl, "rb") as f:
             return pickle.load(f)
 
 
-def paired_1200(seed=7777, n_per_cell=100, n_workers=6):
+def paired_1200(seed=7777, n_per_cell=100, n_workers=6, ml_root=None):
     """Fresh-seed 1,200-map paired benchmark across all 86 cascades: Baseline vs Physics vs ML."""
     print(f"\nGenerating paired 1,200-map benchmark across all 86 cascades (seed={seed}, n_per_cell={n_per_cell})...")
     items, answers = harness.make_synth_split(n_per_cell=n_per_cell, seed=seed)
@@ -193,8 +195,8 @@ def paired_1200(seed=7777, n_per_cell=100, n_workers=6):
         diffs_pb.append(float((ws @ (arr_ok_p[idx] - arr_ok_b[idx])) / ws.sum()))
     print(f"paired diff (Physics v2 - Baseline): {res_phys['overall'] - res_base['overall']:+.4f} (95% CI [{np.quantile(diffs_pb, 0.025):+.4f}, {np.quantile(diffs_pb, 0.975):+.4f}])")
 
-    # 3. Claude ML on identical 1,200 items
-    ml_out = _run_ml_on_items(items, answers)
+    # 3. Optional ML comparison on identical 1,200 items
+    ml_out = _run_ml_on_items(items, ml_root=ml_root)
     if ml_out is not None:
         dt_ml, ml_dict = ml_out
         sub_ml = {p: ml_dict[p][0] for p in pids}
@@ -221,7 +223,7 @@ def paired_1200(seed=7777, n_per_cell=100, n_workers=6):
         print(f"paired diff (Physics v2 - ML): {res_phys['overall'] - res_ml['overall']:+.4f} (95% CI [{np.quantile(diffs_pm, 0.025):+.4f}, {np.quantile(diffs_pm, 0.975):+.4f}])")
 
 
-def test_tiebreaker(out_path="submissions/c_physics_v2.csv", n_workers=6):
+def test_tiebreaker(out_path="submissions/c_physics_v2.csv", n_workers=6, ml_root=None):
     pids = ch.pseudo_ids("test")
     items = [(pid, ch.load_pseudo(pid, "test")) for pid in pids]
     t0 = time.perf_counter()
@@ -231,17 +233,21 @@ def test_tiebreaker(out_path="submissions/c_physics_v2.csv", n_workers=6):
     rows = {pid: row for pid, row, _, _ in results}
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     write_submission([rows[p] for p in pids], out_path)
-    print(f"\n== Test tie-breaker ({len(pids)} items in {dt:.1f}s -> {out_path}) ==")
+    print(f"\n== Test export ({len(pids)} items in {dt:.1f}s -> {out_path}) ==")
 
-    if not ML_CSV.exists():
-        print("ML CSV missing")
+    if ml_root is None:
+        print("No --ml-root passed; skipping ML CSV cross-check.")
         return
-    with open(ML_CSV, newline="") as f:
+    ml_csv = Path(ml_root) / "submissions" / "c_ml_pilot.csv"
+    if not ml_csv.exists():
+        print(f"ML CSV not found at {ml_csv}; skipping cross-check.")
+        return
+    with open(ml_csv, newline="") as f:
         ml_rows = {r["id"]: r for r in csv.DictReader(f)}
 
     exact_agree = sum(_is_exact(rows[p], ml_rows[p]) for p in pids)
     near_agree = sum(_is_near(rows[p], ml_rows[p]) for p in pids)
-    print(f"vs {ML_CSV.name}: exact {exact_agree}/{len(pids)} ({exact_agree / len(pids):.3f}), near {near_agree}/{len(pids)} ({near_agree / len(pids):.3f})")
+    print(f"vs {ml_csv.name}: exact {exact_agree}/{len(pids)} ({exact_agree / len(pids):.3f}), near {near_agree}/{len(pids)} ({near_agree / len(pids):.3f})")
     for pid in pids:
         if not _is_exact(rows[pid], ml_rows[pid]):
             a, b = rows[pid], ml_rows[pid]
@@ -273,7 +279,7 @@ def real_pinned_check():
             )
 
 
-def stress26(n_workers=6):
+def stress26(n_workers=6, ml_root=None):
     """Worst-case 2.6x broadening corner: T_exp=6.5, V_mod=3.25, sigma_E=2.6, sigma_nu=0.065, r_cf=0.30."""
     idx_rows = theory_index()
     idx_map = {r["name"]: r for r in idx_rows}
@@ -325,7 +331,7 @@ def stress26(n_workers=6):
     sub_phys = {pid: row for pid, row, _, _ in res_list}
     posts_phys = {pid: post for pid, _, _, post in res_list}
 
-    ml_out = _run_ml_on_items(items, answers)
+    ml_out = _run_ml_on_items(items, ml_root=ml_root)
     dt_ml, ml_dict = ml_out if ml_out is not None else (0.0, {})
     sub_ml = {p: ml_dict[p][0] for p in pids} if ml_dict else {}
     posts_ml = {p: ml_dict[p][1] for p in pids} if ml_dict else {}
@@ -413,17 +419,21 @@ def check_3001(n_workers=6):
 
 def main():
     os.environ.setdefault("CASCADE_HUNTERS_DATA", str(ch.io.data_dir()))
-    todo = sys.argv[1:] or ["check480", "paired1200", "test", "real"]
+    ap = argparse.ArgumentParser()
+    ap.add_argument("steps", nargs="*", default=["check480", "paired1200", "test", "real"])
+    ap.add_argument("--ml-root", default=None, help="optional path to ML worktree for paired comparison")
+    args = ap.parse_args()
+    todo = args.steps
     if "check480" in todo:
         check_480()
     if "check3001" in todo:
         check_3001()
     if "stress26" in todo:
-        stress26()
+        stress26(ml_root=args.ml_root)
     if "paired1200" in todo:
-        paired_1200()
+        paired_1200(ml_root=args.ml_root)
     if "test" in todo:
-        test_tiebreaker()
+        test_tiebreaker(ml_root=args.ml_root)
     if "real" in todo:
         real_pinned_check()
 
