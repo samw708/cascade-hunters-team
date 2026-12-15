@@ -465,3 +465,71 @@ would show as "provisional", not "refused". If temperature doesn't matter at (1.
 costs one night of compute and tells us nothing extra.
 
 ---
+
+## D-023 — 6 K solver runs: no evidence that 6 vs 11.6 K thermal smearing matters (symmetric phase only)
+*2026-12-15 · D · active*
+
+**Context.** D-021 planned one validation run and 6 K runs to test whether the 11.6 K IPT grid
+carries a temperature bias against 0.2–6 K STM data. Validation passed (39/39 points, gap 0.10,
+resets identical to the shipped file). The two 6 K sweeps (θ 1.06°, ε 6, w0/w1 0.8 and θ 1.06°,
+ε 4, w0/w1 0.7) lost 6 and 10 of 39 fillings to non-convergence, every one within 0.15 of a
+window edge.
+
+**Decision.** (1) The real-data writeup does not treat temperature as an explanation of the misfit
+or as a correction term. The finding is scoped to "thermal smearing between 6 K and 11.6 K in the
+symmetric phase", and it is explicitly **not** a statement about 0.25–0.4 K ordered-phase physics
+in Oh, Choi or Zhang. (2) No further 6 K runs during the hackathon. (3) Step D's comparison prints
+missing points, raw windows and reset brackets, and never skips a window missing on one side.
+
+**Why.** Only one 6 K window is as tightly bracketed as at 11.6 K (ε6, k = 0), and it moves by
+0.00. Every reset shift above 0.1 sits in a 0.3–0.4 bracket made by missing points. In a
+Baseline-style 2D correlation with wong2020 fig1c (both panels, pinned and nominal axes), 6 K minus
+11.6 K-with-the-same-holes is −0.007 to +0.028 in r, with mixed sign. That is no larger than the
+hole artefact itself (up to 0.034) and far from the best shipped match (0.19–0.21). Commands and
+tables are in `docs/worklog_d.md` section 8.
+
+**If wrong.** If the non-converged fillings hide a real shift of about 0.15 at the resets, the
+11.6 K grid carries a temperature bias of up to a third of the IPT–QMC gap (0.30–0.42), and fits
+that read reset positions are off by that much. Re-converging those fillings (more iterations or a
+different start, against D-021's fixed `--maxit 200`) would settle it. Ordered-phase effects at
+0.25 K are untested by construction.
+
+---
+
+## D-024 — Audit fixes to realdata: blind vs post-fit verdicts, per-panel pins, allowlisted panel_meta
+*2026-12-15 · D · active*
+
+**Context.** An independent audit of `realdata.py` found seven defects: a QMC row-order bug, gap
+inflation in `by_interval()`, a wrong ε lower bound on a non-monotonic curve, a pin tolerance in
+volts that was not a pin on low-lever-arm devices, a twist-angle leak on zhang2026/fig1b, circular
+"supported" θ verdicts, and a one-boolean consistency check. Two sentences in D-022 and the
+worklog were also wrong: D-021 does not predict Wong's low ε = 4, and Oh's 1.08° is the top of the
+w0/w1 = 0.7 slice.
+
+**Decision.** Amends D-022 (3) and (4). (1) `PIN = dict(dv_rel_tol=0.01, vcnp_tol_nu=0.05)`.
+`pin_kwargs()` converts that to volts per panel (0.05 × V/ν). (2) `build_pe` forwards only
+`PANEL_META_ALLOW` keys, asserts no "twist" anywhere in the fit input, and refuses panels without
+`bias/gate/didv`. `panel_flags()` reports field ≠ 0, < 2 ν span and bias-dependent filling.
+(3) `blind_verdicts()` never sees the authors' angle: ε refused/biased, θ provisional (kind
+boundary-capped / axis-sensitive / uncalibrated-sigma, never "supported"), w0/w1
+refused/uncalibrated. `post_fit_check()` alone compares with `twist_angle_deg`.
+(4) `consistency_check()` reports θ, ε and w0/w1 separately for three pairs, including the
+intra-device wong low_res vs high_res control. (5) `qmc_bias()` reports `unachievable_on_grid` and
+no lower bound when IPT's width(ε) peaks inside the grid. It adds `strain_control` (QMC #3 − #2),
+and `qmc_baseline_check()` scores QMC #2 through the kit's Baseline.
+
+**Why.** The old 0.5 V pin was 0.39 ν on Choi and 0.22 ν on Zhang, looser than C's free-axis
+bound (±0.211 ν). "Supported" from a match with the authors' angle used the answer as evidence.
+A denylist missed `twist_angle_note`. QMC #2 through Baseline picks ε = 10 and ranks the true ε = 6
+twins 48th and 55th of 86, with w0/w1 0.8 vs 0.9 only 0.03 apart in r: ε and w0/w1 read off an IPT
+grid match are not calibrated. Strain (0.15 %) shrinks QMC windows by 0.15–0.35 and moves resets
+0.08–0.14 earlier, matching IPT's bias in sign and size, so narrow windows in real data cannot be
+attributed to the solver alone. The row and fragment fixes leave every published `qmc_bias()`
+number unchanged.
+
+**If wrong.** If C's `infer` reads panel_meta keys outside the allowlist, it now silently loses
+them. Re-check when C's code lands. If 0.05 ν is tighter than the real calibration error (Wong:
+±0.5 V read off ticks ≈ 0.05 ν; Choi: ±0.05 V ≈ 0.04 ν), pinned fits are confidently wrong and the
+free fit should be primary. If QMC #3 differs from #2 in θ or ε as well as strain (the README does
+not say), `strain_control` mixes the two. If the 2 ν zoom-in threshold is too strict, useful
+partial panels get flagged.

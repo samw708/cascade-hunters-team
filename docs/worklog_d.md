@@ -15,8 +15,8 @@ Only C reports dev-set scores (D-010), so there are none here.
 
 ```bash
 ./scripts/setup.sh                              # Python 3.12 venv + dataset (~300 MB)
-./.venv/bin/python -m pytest -q                 # expect: 23 passed
-python3 scripts/decisions_gate.py               # expect: decisions gate: ok (22 entries)
+./.venv/bin/python -m pytest -q                 # expect: 55 passed
+python3 scripts/decisions_gate.py               # expect: decisions gate: ok (24 entries)
 ```
 
 ```python
@@ -241,10 +241,14 @@ wong2020/fig1c_low_res  vs oh2021/fig1c -> inconsistent  (Δθ -0.02, Δε -4, �
 wong2020/fig1c_high_res vs oh2021/fig1c -> inconsistent  (Δθ -0.08, Δε -4, Δw 0.1)
 ```
 What this tells us:
-- ε disagrees by 4 between two samples the papers both call "Device A". That is what D-021's
-  "ε refused: biased" predicts.
-- Two θ verdicts are "supported", and they come only from the post-fit angle check, not from any sigma.
-- Oh lands at 1.08°, the highest it can reach given the grid's 1.10° ceiling and its 1.13° report.
+- ε disagrees by 4 between two samples the papers both call "Device A". D-021 says an ε read
+  through IPT is unreliable, but it does **not** predict this pattern. *(Corrected in section 9:
+  an earlier version said it did.)* The QMC bias makes QMC-like windows read as *larger* ε (toward
+  10, see `qmc_baseline_check`), so it cannot explain Wong landing *low* at ε = 4.
+- Two θ verdicts were "supported", and they came only from the post-fit angle check. That was
+  circular, and section 9 removes it: blind verdicts never see the authors' angle now.
+- Oh lands at 1.08°, the top of the **w0/w1 = 0.7 slice** (`th1.10_w0.7` is absent from the grid,
+  marked unstable), not at the 1.10° grid ceiling. *(Corrected in section 9.)*
 
 ### Solver parameter files (no compute)
 ```
@@ -276,7 +280,7 @@ where C's pinned Wong fit lands.
   11.6 K, no strain. Applying it elsewhere is an assumption.
 - **Temperature gap.** Real STM data are at 0.2–6 K, while every IPT cascade is at 11.6 K.
 - **θ > 1.10° is blocked.** `params.py` refuses it, so oh2021's reported 1.13° can only come out
-  at the grid edge.
+  at the grid edge (1.08° on the w0/w1 = 0.7 slice, 1.10° on 0.8 and 0.9).
 - **"Device A" isn't confirmed as one device.** wong2020 and oh2021 differ in angle, lever arm,
   temperature and strain. If their fits disagree, we report that as a finding.
 - **No strain or ordered phases in IPT.** This affects wong2020 Fig. 3 (0.2 %) and oh2021 (0.4 %).
@@ -372,3 +376,110 @@ Then add the commands and output to this log, run `pytest` and `decisions_gate.p
 
 Still waiting on C's code reaching `main` (or a merge) so `fit_experiment()` uses C's `infer` by
 default. Until then, pass `backend=` as in section 4.
+
+---
+
+## 8. Runbook results (Steps A–D) and the upgraded Step D
+
+### Steps A–C, as written in section 7
+```
+Step A  runs/p_th1.06_eps6.json MATCH | runs/p_th1.06_w0.7_eps4.json MATCH
+        smoke nu=0.5: converged in 69 iterations, 24.7 s wall incl. numba compile (M1, IPT_NPROC=8)
+Step B  points 39 | max gap 0.10 | resets ours {0: 0.75, 1: 1.85, 2: 2.85, 3: 3.8} = ship | VALIDATION PASS
+Step C  both 6 K sweeps finished (nohup caffeinate, runs/overnight.log)
+```
+The 11.6 K validation converged at every point. At 6 K the solver failed at points next to the
+resets (`NOT conv`, and `mu~ not bracketed` at ν = 3.8). The kit's loader drops those points.
+
+### Upgraded Step D (independent audit)
+Section 7's Step D skipped any window missing on one side (`if k in a and k in b`) and printed only
+the merged `by_interval()` view. The upgraded script prints the missing points, the raw windows at
+3, 4 and 5 meV with reset brackets (last pinned ν, first unpinned ν), and a 2D correlation against
+Wong. It lives outside the repo (`/tmp/stepd_v2/stepd_v2.py`), because `runs/` isn't committed.
+Key output:
+
+**1. Missing points: every one lies within 0.15 of a window edge.**
+```
+th1.06_eps6_T6         33/39  max gap 0.40  missing [0.5, 1.6, 1.7, 1.8, 2.8, 3.8]
+th1.06_w0.7_eps4_T6    29/39  max gap 0.40  missing [0.5, 0.6, 1.5, 1.6, 1.7, 2.5, 2.6, 2.7, 3.7, 3.8]
+every missing nu: FLAG (within 0.15 of a 6 K or 11.6 K start/reset, at all three thresholds)
+```
+
+**2. Raw windows, 4 meV (3 and 5 meV agree except where noted).** `brk` = reset bracket.
+| run | k | 6 K | 11.6 K | Δwidth | Δreset | 6 K brk |
+|---|---|---|---|---|---|---|
+| ε6 w0.8 | 0 | [0.35, 0.75] | [0.35, 0.75] | 0.00 | 0.00 | (0.7, 0.8) |
+| | 1 | [1.35, 1.70] | [1.45, 1.85] | −0.05 | −0.15 (3 meV: −0.05) | **(1.5, 1.9)** |
+| | 2 | [2.35, 2.80] | [2.45, 2.85] | +0.05 | −0.05 | (2.7, 2.9) |
+| | 3 | [3.35, 3.70] censored | [3.35, 3.80] censored | −0.10 | censored | – |
+| ε4 w0.7 | 0 | [0.35, 0.55] | [0.35, 0.65] | −0.10 | −0.10 | **(0.4, 0.7)** |
+| | 1 | [1.15, 1.60] | [1.35, 1.75] | +0.05 | −0.15 | **(1.4, 1.8)** |
+| | 2 | [1.95, 2.05] + [2.15, 2.60] | [2.25, 2.75] | +0.15 (old merge) | −0.15 | **(2.4, 2.8)** |
+| | 3 | [3.25, 3.60] censored | [3.25, 3.70] censored | −0.10 | censored | – |
+
+Every 6 K reset that moves by more than 0.1 has a bracket 0.3–0.4 wide, made by the missing
+points. The 11.6 K brackets are 0.1. The ε4 k = 2 "+0.15" is the `by_interval()` gap-inflation bug
+(section 9): the 6 K window is two fragments, 0.10 + 0.45 = 0.55 pinned, not the 0.65 span.
+
+**3. Stretch goal: does 6 K move theory closer to Wong?** We mirrored both 6 K cascades
+(`ch.io.mirrored`, symmetric `w` checked). They were rendered like the kit's `Baseline`
+candidates, with `max_nu_gap` raised to 0.31 because of the holes, and correlated with
+wong2020 fig1c (Pearson on the prepped map, as in `Baseline.scores`). Control: the shipped
+11.6 K cascade with **the same ν points removed**, so the holes don't masquerade as a
+temperature effect.
+```
+panel / axis               run          r 6K    r 11.6K   r 11.6K same holes   6K - holes   best shipped
+low_res  pinned            eps6 w0.8   -0.038   -0.045        -0.031            -0.006       0.211 (th1.00_w0.9_eps6)
+low_res  pinned            eps4 w0.7   -0.023   -0.047        -0.034            +0.011
+low_res  nominal 9.5 V/nu  eps6 w0.8   -0.051   -0.058        -0.046            -0.005       0.196
+low_res  nominal 9.5 V/nu  eps4 w0.7   -0.027   -0.054        -0.038            +0.011
+high_res pinned            eps6 w0.8   +0.022   +0.031        +0.029            -0.007       0.193
+high_res pinned            eps4 w0.7   +0.056   -0.003        +0.031            +0.025
+high_res nominal           eps6 w0.8   +0.008   +0.013        +0.012            -0.004       0.195
+high_res nominal           eps4 w0.7   +0.054   -0.003        +0.027            +0.028
+```
+
+**What this tells us.**
+- The change from 6 K is −0.007 to +0.028 in r, with mixed sign. Removing the same points from
+  the 11.6 K cascade moves r by up to 0.034 on its own, so the "temperature effect" is no bigger
+  than the hole artefact. Neither cascade gets near the best shipped match (0.19–0.21).
+- Step D's rule (section 7) can't be applied: the shifts above 0.1 sit inside brackets of 0.3–0.4,
+  and the gap limit Step B used (0.151) is broken (0.40).
+- **Conclusion, scoped:** at the resolution these runs allow, we see **no evidence that thermal
+  smearing between 6 K and 11.6 K in the symmetric phase** changes the pinned windows, or brings
+  the theory closer to Wong's map. That is weak evidence: only **one** 6 K window is bracketed as
+  tightly as at 11.6 K (ε6, k = 0: Δwidth 0.00, Δreset 0.00). Every other 6 K reset straddles a
+  missing point (brackets 0.2–0.4), so shifts up to about ±0.15 can be neither confirmed nor
+  excluded. Settling it needs the failed fillings re-converged, which section 7's fixed
+  `--maxit 200` rule doesn't allow. This says **nothing** about 0.25–0.4 K physics in the ordered
+  phase (Oh, Choi, Zhang): IPT has no ordered phase, and 0.25 K is below its frequency step
+  (section 2). Logged as **D-023**.
+
+---
+
+## 9. Audit fixes in `realdata.py` (D-024)
+
+| # | Bug | Fix | Effect on numbers |
+|---|---|---|---|
+| 1 | `_qmc()`: `aw_tot.dat` of QMC #2 has rows 135/136 and 188/189 out of order; `np.unique` sorted ν but not A | `_load_qmc_file()` checks constant ν per row, sorts ν and A together by `argsort(row_nus)` | 7 spectra at \|ν\| ≈ 0.66 were mis-assigned; all lie inside window 0 (0.16–0.86) either way, so **every `qmc_bias()` number is unchanged** |
+| 2 | `by_interval()` merged fragments as `max(reset) − min(start)`, counting unpinned gaps | sums fragment widths, records `n_fragments` | `th1.08_w0.7_xi10_eps4` k = 1: 0.50 → 0.40. QMC / IPT twins: unchanged |
+| 3a | `eps_bias_lower_bound = +3` (from the argmax eps = 9) while eps = 10 also failed; IPT width(ε) peaks at 9 (0.483), drops at 10 (0.467) | `unachievable_on_grid=True`, `max_ipt_width=0.483`, `eps_at_extreme_width=9`, `censored_at_eps=10`, `monotone_to_edge=False`, bound **None** | eps verdict unchanged (refused: biased) |
+| 3b | no direct check of what a grid matcher does to a QMC-like spectrum | `qmc_baseline_check()`: QMC #2 through the kit's `Baseline` | best `th1.04_xi10_eps10` (r 0.689). True-ε twins rank **48th** (1.04) and **55th** (1.06) of 86. Best w0/w1 = 0.8: 0.689 vs 0.9: 0.661 |
+| 3c | strain never quantified | `strain_control()` (in `qmc_bias()["strain_control"]`): QMC #3 (0.15 %) − QMC #2, same model, 11.6 K, symmetric | Δwidth −0.35/−0.28/−0.15, Δreset −0.14/−0.08/−0.08: **the same sign and size as IPT's bias** (−0.30/−0.42/−0.35, −0.11/−0.11/−0.10) |
+| 4 | `PIN vcnp_tol = 0.5 V` fixed: 0.39 ν on Choi (1.287 V/ν), 0.22 ν on Zhang (2.225), wider than C's free bound (±0.211 ν) | `PIN = dict(dv_rel_tol=0.01, vcnp_tol_nu=0.05)`, `pin_kwargs(panel_meta)` → 0.05 × V/ν per panel | Choi 0.064 V, Zhang 0.111 V, Wong 0.474 V, Oh 0.606 V |
+| 5 | `zhang2026/fig1b` leaked `twist_angle_note` ("1.06 ± 0.02 … caption says 1.08") into `pe["panel_meta"]`; non-map panels crashed | `panel_meta` allowlist (`PANEL_META_ALLOW`), `"twist" not in str(...).lower()` asserted; missing `bias/gate/didv` raises `ValueError` and the panel is returned as `refused`; `panel_flags()` flags `field_T ≠ 0` (wong fig3b), < 2 ν span (oh fig1d: 1.65 ν), bias-dependent filling (zhang) | fits that saw zhang's note were not blind |
+| 6 | `verdicts()` called θ "supported" when it matched the authors' angle (circular), and wrote "no independent confirmation" on panels that did have an angle and disagreed | `blind_verdicts()` (no access to the angle): ε refused/biased; θ provisional with `kind` = boundary-capped / axis-sensitive / uncalibrated-sigma; w0/w1 refused/uncalibrated. Separate `post_fit_check()`: agrees_within_tol / disagrees / reported_outside_grid / unavailable | section 4's two "supported" are now provisional + `agrees_within_tol`; Oh is `reported_outside_grid` |
+| 7 | consistency check: one boolean dominated by refused ε; no intra-device control; `EPS_TOL` unpadded; empty Choi caveats | per-parameter (θ, ε, w0/w1); adds wong low_res vs high_res (same device and figure: Δθ = 0.06 in section 4, from hole-only gate range + e–h asymmetry vs symmetric IPT); `DEVICE_A` uses low_res; `EPS_TOL_PAD = 1.0001` next to `THETA_TOL_PAD = 0.021`; caveats filled for Choi (AB site, WSe2, 0.4 K, graphite gate, lock-in Y), Zhang (±22 mV phonon gap, ν_2d shear) and all (ξ = 10 nm vs ε, exact PH symmetry, strain ≈ IPT bias) | – |
+
+The audit quoted twin ranks 53rd/61st. We get 48th/55th with the kit's f-only candidates, and
+49th/53rd with like-for-like A_f + A_c candidates (prototype only, not shipped). Either way, true
+ε = 6 sits around the 50th–60th place and ε = 10 wins.
+
+```bash
+./.venv/bin/python -m pytest -q tests/test_realdata.py   # 45 passed
+./.venv/bin/python -m pytest -q                          # 55 passed
+python3 scripts/decisions_gate.py                        # decisions gate: ok (24 entries)
+git diff --stat main -- src/ch_team/interfaces.py        # empty
+```
+The live C-backend table in section 4 predates these fixes (old pins, zhang leak). It needs a
+re-run once C's `infer` is on this branch or `main`.
