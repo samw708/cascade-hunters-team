@@ -177,7 +177,9 @@ def calibrate(n=3000):
     """Fit the temperature (NLL) and one sigma scale (2-sigma coverage >= 0.95) on the CAL_SEED set."""
     S = synth.make_set(CAL_SEED, n)
     lp = logits_of(load_models(), S)
-    Ts = np.exp(np.linspace(np.log(0.3), np.log(5), 60))
+    # T >= 1: on a near-perfect synthetic set NLL keeps falling as T -> 0 (it hit the old 0.3 floor), and
+    # sharpening a posterior that is confidently wrong on real data (wong2020) is the wrong direction.
+    Ts = np.exp(np.linspace(0.0, np.log(5), 40))
     T = float(Ts[np.argmin([evaluate(lp, S, t)["nll"] for t in Ts])])
     scales = np.linspace(0.5, 6, 56)
     cov = [np.nanmean(evaluate(lp, S, T, s)["cover"]) for s in scales]
