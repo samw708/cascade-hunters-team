@@ -310,3 +310,53 @@ Mirror improves in all 12 cells. find_resets 4.01 ms/item. near-hit, cover2s: *n
 - hard/mixed worst on both metrics (~3–3.6 mV), as in B-5 and B-6.
 - Real maps: energies are only as good as A's bias-axis correction; the mirror check does not
   exist there.
+
+---
+
+### B-8 · 2026-12-15 · `features()`: 46-number vector, one slot per reset cluster
+
+**Decision.** `Features.vector` has a fixed layout of 46 numbers (`feature_names()`):
+7 reset slots × (ν, top, bottom, overlap width), 8 window slots × (centre, width), then
+n_resets, n_windows. Each reset goes in the slot of its cluster (`RESET_CENTRES` = −3.4, −2.5,
+−1.4, 0, 1.3, 2.4, 3.3; edges halfway between); windows go in the 8 gaps between those
+centres. Empty slot = NaN. Collision: keep the bigger jump / the wider window.
+`parts` holds the full lists for task-1 figures and the collision counts.
+
+**Why / alternatives.** C reads the vector by position (`interfaces.py`), so a slot must mean
+the same thing on every item. Across all 86 theory cascades (noise-free) resets fall in 7 tight
+clusters, and every cascade has 5 or 7 of them (19 × 5, 4 × 6, 63 × 7), so one slot per cluster
+is natural. Alternative compared: *sorted + NaN-padded*, where one missed reset shifts every
+later entry. Not tried: sampling the band energy on a fixed ν grid (always fills, but is a
+template, not features).
+
+**If wrong.** If A's fitted axes shift resets by more than ~0.5 in ν, they land in the wrong
+slot and C compares the wrong numbers. C's matcher must handle NaN (empty slots); C still has to be told.
+
+**Run.**
+```
+./.venv/bin/python scripts/b_bench_vector.py --n 40 --seed 7400     # paired, 480 items, true axes
+```
+Cluster centres: inline histogram of `find_resets` over all 86 noise-free theory renders
+(seed 0), 0.25-wide bins. Check: `features()` on seed 7002 gives 46 entries matching 46 names,
+mirror-symmetric slots, and `from_pseudo` gives the identical vector.
+
+**Numbers.** Agreement with the noise-free render, entry by entry (NaN=NaN counts as agreeing):
+
+| layout | reset positions | window centres |
+|---|---|---|
+| sorted + padded | 0.859 | 0.884 |
+| **slots** | **0.896** | **0.946** |
+
+Paired per-item reset agreement, slots − sorted: **+0.037 [95 % CI +0.023, +0.053]**, n=480.
+Biggest gain hard/mixed: resets 0.607 → 0.754, windows 0.475 → 0.800. Collisions: 16 resets and
+32 windows dropped over 480 items. features() 11.7 ms/item. near-hit, cover2s: *not measured*.
+
+**Breaks / Task 3.**
+- Slightly worse than sorted in 2 cells: hard/miscalibrated resets 0.961 → 0.950, medium/
+  noisy-tip windows 0.994 → 0.988. Small; recorded, not chased.
+- Weakest cells hard/warm-broad and hard/mixed (resets 0.76/0.75), the broadening issue of
+  B-5/B-7 again.
+- Measured with true axes. With A's fitted axes, slot assignment depends on their accuracy.
+- Cluster centres come from IPT theory. Real samples (and QMC, which moves resets later, per
+  `prior_art.md`) may sit off these centres; check before trusting slots on task 3.
+- The band is tracked 3 times per call (each helper re-tracks); 11.7 ms is fine for now.

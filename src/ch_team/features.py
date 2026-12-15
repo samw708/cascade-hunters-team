@@ -167,9 +167,60 @@ def find_pinned_windows(didv, bias, nu, tol=5.0, min_cols=2, min_jump=15.0):
     return out
 
 
+# Where resets cluster across all 86 theory cascades (noise-free renders, log B-8). One vector
+# slot per cluster; slot edges halfway between neighbouring centres.
+RESET_CENTRES = np.array([-3.4, -2.5, -1.4, 0.0, 1.3, 2.4, 3.3])
+_RESET_EDGES = np.r_[-np.inf, (RESET_CENTRES[:-1] + RESET_CENTRES[1:]) / 2, np.inf]
+_WINDOW_EDGES = np.r_[-np.inf, RESET_CENTRES, np.inf]      # windows sit between resets: 8 gaps
+_RESET_FIELDS = ("nu", "top_mV", "bottom_mV", "width")
+_WINDOW_FIELDS = ("center_nu", "width")
+
+
+def _slot(values, key, edges, score):
+    """Put each item in the slot its `key` falls into; on a collision keep the higher `score`.
+    Returns (list of item-or-None per slot, number of items dropped by collisions)."""
+    slots, dropped = [None] * (len(edges) - 1), 0
+    for v in values:
+        k = int(np.searchsorted(edges, v[key], side="right") - 1)
+        if slots[k] is None or score(v) > score(slots[k]):
+            dropped += slots[k] is not None
+            slots[k] = v
+        else:
+            dropped += 1
+    return slots, dropped
+
+
+def feature_names():
+    """Labels of Features.vector, in order. Same for every call."""
+    names = [f"reset{k}_{f}" for k in range(len(RESET_CENTRES)) for f in _RESET_FIELDS]
+    names += [f"window{k}_{f}" for k in range(len(_WINDOW_EDGES) - 1) for f in _WINDOW_FIELDS]
+    return tuple(names + ["n_resets", "n_windows"])
+
+
 def features(didv, bias, nu) -> Features:
-    """didv (n_bias, n_gate), bias (n_bias,) in mV, nu (n_gate,) from AxisFit.nu(gate)."""
-    raise NotImplementedError("B: extract pinned windows, resets, branch energies")
+    """didv (n_bias, n_gate), bias (n_bias,) in mV, nu (n_gate,) from AxisFit.nu(gate).
+
+    vector: 46 numbers, fixed order (see feature_names()). Layout chosen in log B-8:
+      7 reset slots (one per cluster in RESET_CENTRES) x (nu, top_mV, bottom_mV, width)
+      8 window slots (gaps between those clusters) x (center_nu, width)
+      n_resets, n_windows
+    A slot with nothing in it is NaN, so a missing reset never shifts the others. If two resets
+    land in one slot the bigger jump is kept; if two windows do, the wider one.
+    parts: the full readable lists for task-1 figures, plus how many items collisions dropped.
+    """
+    resets = find_resets(didv, bias, nu)
+    windows = find_pinned_windows(didv, bias, nu)
+    branches = branch_energies(didv, bias, nu)
+
+    r_slots, r_drop = _slot(resets, "nu", _RESET_EDGES, lambda z: z["jump_mV"])
+    w_slots, w_drop = _slot(windows, "center_nu", _WINDOW_EDGES, lambda z: z["width"])
+    vec = [np.nan if z is None else float(z[f]) for z in r_slots for f in _RESET_FIELDS]
+    vec += [np.nan if z is None else float(z[f]) for z in w_slots for f in _WINDOW_FIELDS]
+    vec += [len(resets), len(windows)]
+
+    parts = dict(resets=resets, pinned_windows=windows, branch_energies=branches,
+                 dropped_resets=r_drop, dropped_windows=w_drop)
+    return Features(vector=np.array(vec, float), names=feature_names(), parts=parts)
 
 
 def from_pseudo(pe, axes=None) -> Features:
