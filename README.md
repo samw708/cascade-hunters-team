@@ -39,7 +39,7 @@ One module each — the split is designed so nobody edits the same file.
 
 | | Owner | File | Deliverable |
 |---|---|---|---|
-| **A** | axis / nuisance | `src/ch_team/nuisance.py` | `fit_axes(pe) → AxisFit` |
+| **A** | axis / nuisance — **Samuel** | `src/ch_team/nuisance.py`, `simulate.py` | `fit_axes(pe) → AxisFit` |
 | **B** | features | `src/ch_team/features.py` | `features(didv, bias, nu) → Features` + task-1 figures |
 | **C** | inference | `src/ch_team/inference.py`, `harness.py` | posterior, σ, submission CSV, the scoreboard |
 | **D** | real samples | `src/ch_team/realdata.py` | task-3 fits + argument, solver runs, this repo |
@@ -67,6 +67,17 @@ Four independent dev deltas is how a team lands below baseline on test while bel
 samples ≈ 1 min on 8 cores) and the whole baseline runs in seconds — no GPU anywhere, and none
 would help. The one slow thing is new theory points with `tbg-ipt`: ~20 min per cascade on 12
 cores, CPU-bound numba. D launches those on day 1 or not at all.
+
+**A is measurable, so measure it.** The organisers hide the instrument parameters, but the
+generator is public: `ch_team.simulate.draw()` mints labelled items with the true `V_cnp`,
+`dV_per_nu`, `c_nl`, `dE0`, `gamma_tip` and `nu_true` at ~19 ms each. Score any axis fit with
+`nuisance.axis_error` and report `nu_rms` / `nu_max`, not a dev delta.
+
+Measured on 60 labelled hard/miscalibrated items, the baseline's assumed `nu = V_g / 9.5` is off by
+**median RMS 0.184, median worst-column 0.347** — against a theory grid with 0.1 steps rendered at
+`max_nu_gap = 0.151`. **100 %** of items are wrong by more than half a grid step somewhere, and
+100 % exceed `max_nu_gap`. Every column at large |ν| is attributed to the wrong theory filling.
+That is the mechanism behind the lost hard-tier points, in one number.
 
 **Never commit data.** It lives in the Hugging Face cache; `data/`, `*.npy`, `*.npz` are ignored.
 

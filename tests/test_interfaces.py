@@ -33,3 +33,21 @@ def test_features_length_guard():
 def test_prediction_row_omits_missing_sigmas():
     assert set(Prediction(1.06, 6.0, 0.8).row("pe_0001")) == {"id", "theta", "eps", "w0w1"}
     assert "theta_sigma" in Prediction(1.06, 6.0, 0.8, theta_sigma=0.02).row("pe_0001")
+
+
+def test_simulate_round_trips_the_true_axes():
+    """The generator's own nu_true must be reproduced by the labelled AxisFit (zero error)."""
+    from ch_team import simulate
+    from ch_team.nuisance import axis_error
+    it = simulate.draw(2, "hard", "miscalibrated", seed=991)[0]
+    e = axis_error(it.axes, it)
+    assert e["nu_max"] < 1e-9, e
+    assert abs(e["d_v_cnp"]) < 1e-12
+
+
+def test_baseline_axes_are_badly_wrong_on_hard_miscalibrated():
+    """Guards the premise of the whole entry: the nominal calibration is unusable at hard."""
+    from ch_team import simulate
+    from ch_team.nuisance import axis_error, baseline_axes
+    it = simulate.draw(2, "hard", "miscalibrated", seed=991)[0]
+    assert axis_error(baseline_axes(it.pe), it)["nu_max"] > 0.151   # beyond max_nu_gap

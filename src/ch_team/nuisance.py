@@ -32,3 +32,28 @@ def fit_axes(pe) -> AxisFit:
 def baseline_axes(pe) -> AxisFit:
     """The null: what the baseline assumes. Use as the control in every A/B comparison."""
     return AxisFit(v_cnp=0.0, dv_per_nu=NOMINAL_DV)
+
+
+# ----------------------------------------------------------------------------- scoring A
+def axis_error(fit: AxisFit, item):
+    """Error of a fit against a ch_team.simulate.Labelled item.
+
+    `nu_rms` / `nu_max` are the numbers that matter: the theory grid has steps of 0.1 in nu and
+    was rendered with max_nu_gap = 0.151, so an error much past ~0.05 puts a column nearer the
+    wrong theory point than the right one and the match is lost regardless of how good the
+    matcher is. The per-parameter errors are for diagnosing *which* term is off.
+    """
+    nu = fit.nu(item.pe["gate"])
+    d = nu - item.nu_true
+    out = dict(nu_rms=float(np.sqrt(np.mean(d ** 2))), nu_max=float(np.max(np.abs(d))))
+    for k in ("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip"):
+        out["d_" + k] = float(getattr(fit, k) - getattr(item.axes, k))
+    return out
+
+
+def axis_report(fit_fn, items):
+    """Median nu error of a fitting function over labelled items, against the baseline null."""
+    rows = {"fit": [axis_error(fit_fn(i.pe), i) for i in items],
+            "baseline": [axis_error(baseline_axes(i.pe), i) for i in items]}
+    return {k: dict(nu_rms=float(np.median([r["nu_rms"] for r in v])),
+                    nu_max=float(np.median([r["nu_max"] for r in v]))) for k, v in rows.items()}
