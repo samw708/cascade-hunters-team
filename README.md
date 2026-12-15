@@ -54,6 +54,20 @@ telling the other three first — everything else is built against it.
 Branch as `a/<thing>`, `b/<thing>`, …; PR into `main`; tests must pass. Integrate on day 2, not
 continuously.
 
+## Documenting decisions
+
+Every decision that shapes the entry goes in [`docs/decisions.md`](docs/decisions.md) as a `D-nnn`
+entry, **before or with** the commit that acts on it. The log is append-only: a reversed decision
+gets a new entry that supersedes the old one, never an edit.
+
+Each entry states what breaks **if the decision is wrong**. That field is the point of the exercise
+— it is what turns the log into the raw material for the submission writeup, and it is the field
+people skip, so `scripts/decisions_gate.py` fails the build without it. Run it any time:
+
+```bash
+python scripts/decisions_gate.py        # no dependencies; also runs in CI and under pytest
+```
+
 ## Rules of engagement
 
 **C is the only person who reports dev numbers.** Dev is 60 items — 20 per level, 5 per
