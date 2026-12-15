@@ -230,6 +230,28 @@ def match_profiled(pe, axes, matcher=None, gammas=GAMMA_GRID):
     return name, best
 
 
+def match_best(pe, axes, matcher=None, gammas=GAMMA_GRID):
+    """Match under BOTH the nominal axes and the fitted axes, and keep whichever scores higher.
+
+    The fit is not free on items that need no correction: on the `noisy-tip` profile, which carries
+    no axis distortion at all, applying the fitted gate map cost 1.00 -> 0.88 (D-032). The fit
+    invents a correction where the truth is the nominal calibration.
+
+    So select between them using the statistic the matcher already optimises - the best template
+    correlation - rather than trusting the fit unconditionally. Returns (name, scores, used), where
+    `used` is "nominal" or "fitted".
+    """
+    from cascade_hunters.baseline import Baseline
+    B = Baseline() if matcher is None else matcher
+    didv, gate = apply_axes(pe, AxisFit(), bias_axis=False)       # nominal: nu = V_g / 9.5
+    nominal = B.scores(didv, gate)
+    name_f, fitted = match_profiled(pe, axes, matcher=B, gammas=gammas)
+    name_n = max(nominal, key=nominal.get)
+    if nominal[name_n] >= fitted[name_f]:
+        return name_n, nominal, "nominal"
+    return name_f, fitted, "fitted"
+
+
 # ----------------------------------------------------------------------------- scoring A
 def axis_error(fit: AxisFit, item):
     """Error of a fit against a ch_team.simulate.Labelled item.

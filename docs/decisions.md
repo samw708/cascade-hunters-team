@@ -662,3 +662,23 @@ checkable by widening and refining and re-running the same paired study. Cost is
 per item, still milliseconds.
 
 ---
+## D-032 — Select between nominal and fitted axes by best correlation
+*2026-12-15 · Samuel · active*
+
+**Context.** The fitted axis correction regressed `noisy-tip` 1.00 → 0.88 (lab log entry 12) — a
+profile with no axis distortion, where the nominal calibration is the truth and the fit invents a
+correction.
+
+**Decision.** `match_best()` matches under both the nominal and the fitted axes and keeps whichever
+scores higher on best-template correlation.
+
+**Why.** Model selection on the statistic the matcher already optimises, so it needs no new
+threshold. Decide-grade screen, n = 396 across all 12 (level, profile) cells, seed 9001: weighted
+near-hit **0.862 → 0.994**, paired diff +0.101 ± 0.032, against a published baseline of 0.842.
+
+**If wrong.** It is still blocked: (easy, `noisy-tip`) is −2 items, exactly D-027's blocking
+threshold: the fitted arm still wins marginally on 58 % of easy noisy-tip items and is still wrong
+there. Next step is a *margin* rather than a tie-break, with the margin calibrated on self-minted
+items. Not promotable until that cell is non-negative.
+
+---

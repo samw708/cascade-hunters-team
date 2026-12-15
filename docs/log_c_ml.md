@@ -282,3 +282,47 @@ code edit invalidates every entry. → D-028.
 **0.003 s** (≈8300× faster); results bit-identical across calls. Source hash `e325e94618a5`.
 
 ---
+## 2026-12-15 — 14. Selector: nominal vs fitted axes, and the decide-grade screen
+
+**Decided.** `nuisance.match_best()` matches under *both* the nominal axes and the fitted axes and
+keeps whichever gives the higher best-template correlation — model selection on the statistic the
+matcher already optimises. → D-032.
+
+**Alternative ruled out.** Trusting the fit unconditionally: entry 12 showed it costs 1.00 → 0.88 on
+`noisy-tip`, a profile with no axis distortion where the nominal calibration *is* the truth.
+Also ruled out: detecting "needs no correction" from the symmetry residual — not attempted, because
+the correlation statistic is already aligned with the objective and needs no new threshold.
+
+**Command.** `PYTHONPATH=scripts python scripts/screen.py --per-cell 33 --seed 9001`
+(396 items, 33 per (level, profile) cell — this closes log gap G-1).
+
+**Metrics.** near-hit, null vs selector, and the share of items where the fitted arm won:
+
+| profile | easy null/sel/fit% | medium null/sel/fit% | hard null/sel/fit% |
+|---|---|---|---|
+| miscalibrated | 0.94 / 1.00 / 91 % | 0.73 / 1.00 / 100 % | 0.67 / 1.00 / 100 % |
+| mixed | 0.97 / 1.00 / 97 % | 0.91 / 1.00 / 100 % | 0.55 / 1.00 / 100 % |
+| noisy-tip | 1.00 / **0.94** / 58 % | 0.94 / 1.00 / 45 % | 1.00 / 0.97 / 64 % |
+| warm-broad | 1.00 / 1.00 / 30 % | 1.00 / 1.00 / 15 % | 1.00 / 1.00 / 55 % |
+
+Per level: null easy 0.977 / medium 0.894 / hard 0.803, **weighted 0.862**; selector easy 0.985 /
+medium 1.000 / hard 0.992, **weighted 0.994**. Paired diff **+0.101 ± 0.032**. cover2s **not
+measured** (G-2). Runtime 487 s for 396 items including fits (1.23 s/item, 8 workers, warm cache for
+the hard/miscalibrated cells).
+
+Sanity check: the null's weighted 0.862 on our own benchmark is close to the organisers' published
+baseline of 0.842 on test, so the synthetic mixture is not wildly off the real one.
+
+**Failure mode — promotion still blocked.** Worst cell is (easy, `noisy-tip`) at **−2 items**, which
+is exactly D-027's blocking threshold. The selector reduced the `noisy-tip` damage but did not
+eliminate it: on 58 % of easy noisy-tip items the fitted arm still wins the correlation contest and
+is still wrong. The fitted arm wins *marginally* on items where nominal is correct, so the fix is a
+margin — require the fitted score to exceed nominal by a threshold rather than merely tie-break —
+with the threshold itself calibrated on self-minted items, not guessed.
+
+**Task 3 caveat.** `warm-broad` shows the fitted arm winning on 15-55 % of items where it changes
+nothing material; on real data, where no ground truth exists, that selection rate is the only
+signal available for whether a fit should be trusted. Worth reporting as a diagnostic in the
+writeup.
+
+---
