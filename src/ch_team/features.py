@@ -115,6 +115,33 @@ def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
     return out
 
 
+def find_pinned_windows(didv, bias, nu, tol=5.0, min_cols=2, min_jump=15.0):
+    """Pinned windows: runs of >= min_cols columns where the tracked band is within +-tol mV of 0.
+
+    A window never spans a reset (an upward step > min_jump mV). Rule and tol=5 chosen in log B-6.
+    Returns a list of dicts: start_nu, end_nu, width, center_nu, slope (mV per unit nu, from a
+    straight-line fit; pinned bands are flatter than sliding ones), n_cols.
+    """
+    bias, nu = np.asarray(bias, float), np.asarray(nu, float)
+    e = band_energy_per_column(didv, bias)
+    near = np.abs(e) <= tol
+    breaks = set(np.where(np.diff(e) > min_jump)[0] + 1)   # a new run must start after a reset
+
+    out, start = [], None
+    for j in range(len(e) + 1):
+        inside = j < len(e) and near[j] and not (start is not None and j in breaks)
+        if inside and start is None:
+            start = j
+        elif not inside and start is not None:
+            idx = np.arange(start, j)
+            if len(idx) >= min_cols:
+                slope = np.polyfit(nu[idx], e[idx], 1)[0]
+                out.append(dict(start_nu=nu[start], end_nu=nu[j - 1], width=nu[j - 1] - nu[start],
+                                center_nu=(nu[start] + nu[j - 1]) / 2, slope=slope, n_cols=len(idx)))
+            start = j if (j < len(e) and near[j]) else None
+    return out
+
+
 def features(didv, bias, nu) -> Features:
     """didv (n_bias, n_gate), bias (n_bias,) in mV, nu (n_gate,) from AxisFit.nu(gate)."""
     raise NotImplementedError("B: extract pinned windows, resets, branch energies")

@@ -228,3 +228,41 @@ near-hit, cover2s: *not measured* (no matcher consumes resets yet).
 - Same 15 mV threshold as B-4: small steps (~4 mV, B-4) are still not counted.
 - Real STM maps: mirror symmetry is only approximate there (D-023), so sym_err is a synthetic-
   only check. Branch-following thresholds untested on real data.
+
+---
+
+### B-6 · 2026-12-15 · `find_pinned_windows`: band within ±5 mV of 0 for ≥ 2 columns
+
+**Decision.** A pinned window is a run of ≥ 2 consecutive columns where the tracked band (B-4)
+is within ±5 mV of 0, never spanning a reset. Returns start, end, width, centre, slope, n_cols.
+
+**Why / alternatives.** Simplest rule that reads straight off the band energy. Tolerance 3 vs
+5 mV compared on identical items: 5 mV wins overall and most on miscalibrated/mixed, where the
+bias offset (`dE0`, `gamma_tip`, up to ~±1 meV at hard) pushes the band out of a ±3 mV window.
+Not tried: tol > 5 (risks swallowing the sliding part), a slope-based rule, a 1-column minimum.
+
+**If wrong.** Window positions/widths feed task-1 figures and C's vector. Too wide a tolerance
+would merge sliding columns into windows and overstate widths; too narrow splits windows on
+offset maps.
+
+**Run.** `./.venv/bin/python scripts/b_bench_pinned.py --n 40 --seed 7400 --tols 3,5`
+(480 items, true axes). Known-answer check inline (not yet in `tests/`): hand-made band gives
+windows at ν [−0.6, −0.2] and [0.0, 0.4], as the rule specifies.
+
+**Numbers.** (sym_c = mirror error of window centres, lower is better; see script docstring)
+
+| tol | sym_c | sym_w | unpaired | agree | win/item | ms/item |
+|---|---|---|---|---|---|---|
+| 3 mV | 0.058 | 0.056 | 0.039 | 0.940 | 7.30 | 3.45 |
+| **5 mV** | **0.033** | **0.044** | **0.025** | **0.963** | 7.46 | 3.43 |
+
+Paired per-item sym_c, 5 − 3: **−0.032 [95 % CI −0.044, −0.022]**, n=480. sym_c improves in
+all 12 cells; biggest at hard/miscalibrated 0.205 → 0.090 and hard/mixed 0.183 → 0.132.
+near-hit, cover2s: *not measured*.
+
+**Breaks / Task 3.**
+- Agreement dips slightly on warm-broad at every level (0.98 → 0.97, 0.97 → 0.95, 0.93 → 0.91);
+  within what n=40 per cell can resolve, but it is the only cell type that moves the wrong way.
+- hard/mixed is still the worst cell (sym_c 0.132, agree 0.86), as for resets in B-5.
+- Depends on 0 mV being the real Fermi level. A's axis fit (or its profiling over the bias
+  axis, D-031) has to remove the offset first on real data; on raw real maps windows may shift.
