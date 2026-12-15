@@ -12,6 +12,17 @@ import numpy as np
 from .interfaces import Features
 
 
+def band_energy_per_column(didv, bias):
+    """For each column (one filling nu), the energy in mV where the map is brightest.
+
+    didv (n_bias, n_gate), bias (n_bias,) -> (n_gate,). First draft: takes the single brightest
+    row, so a column holding two bands reports only the brighter one.
+    """
+    didv = np.asarray(didv)
+    brightest_row = np.argmax(didv, axis=0)      # row index of the max in every column
+    return np.asarray(bias)[brightest_row]       # row index -> energy in mV
+
+
 def features(didv, bias, nu) -> Features:
     """didv (n_bias, n_gate), bias (n_bias,) in mV, nu (n_gate,) from AxisFit.nu(gate)."""
     raise NotImplementedError("B: extract pinned windows, resets, branch energies")
