@@ -682,3 +682,50 @@ there. Next step is a *margin* rather than a tie-break, with the margin calibrat
 items. Not promotable until that cell is non-negative.
 
 ---
+
+## D-033 — Select fitted axes only when they win by a calibrated margin
+*2026-12-15 · Samuel · active*
+
+Refines D-032.
+
+**Context.** D-032's bare tie-break let the fitted arm win marginally, and wrongly, on undistorted
+maps: (easy, noisy-tip) was −2 items, D-027's blocking threshold.
+
+**Decision.** `match_best` takes the fitted arm only if `s_fit > s_nom + 0.0225` (`SELECT_MARGIN`).
+δ is the midpoint of the plateau 0.000..0.045 on a self-minted 300-item bank (seed 7701), chosen by
+a rule written before the run (lab log entry 15).
+
+**Why.** The fitted arm searches more freedom (per-template lever arm, 11-point gamma_tip profile),
+so its best correlation is biased upward even when nominal is the truth. The margin is the
+complexity penalty. Confirmed paired at n = 396 on the screen bank 9001 (0.994 → 1.000, worst cell
+−2 → +0) and on fresh bank 9501 (0.995 → 1.000, worst cell −1 → +0); lab log entry 16.
+
+**If wrong.** On harder real maps a true correction smaller than δ would be refused. On synthetic
+data the distorted profiles sit at margins of +0.07 to +0.42, far above δ, and the sweep only starts
+losing items above 0.045. δ is in matcher-correlation units and does not transfer to real data as a
+number.
+
+---
+
+## D-034 — The D-018 tolerance-box rule is built, and ships at T = 0
+*2026-12-15 · Samuel · active*
+
+**Context.** D-018 says predict the lattice cell with the most posterior mass inside the tolerance
+box. `inference.predict` was a stub, so no submission could be produced.
+
+**Decision.** `inference.predict` = cached axis fit → `match_best` → softmax of template scores at
+temperature T → `box_argmax` over all 126 lattice cells, including the ~40 with no computed cascade.
+`TEMPERATURE = 0.0`: a point mass on the best template, which by the tie-break returns exactly the
+matcher's argmax cell.
+
+**Why.** D-030: ship the identity until an estimate is validated. The pre-set calibration on bank
+7701 picked T = 0.002 (+2 items), but both confirm banks show 0 at T = 0.002-0.01 and harm from
+0.02. A gain seen on one bank only is not a validated gain (lab log entry 16). The machinery is
+unit-tested (`tests/test_inference.py`, including D-018's worked example), so turning it on is a
+one-constant change once evidence exists.
+
+**If wrong.** We forgo up to ~2 items per 300 on hard maps where the template posterior is broad,
+which is where the test set's real difficulty may exceed our banks'. Re-test on a harder or
+real-like bank once one exists.
+
+---

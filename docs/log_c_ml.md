@@ -326,3 +326,112 @@ signal available for whether a fit should be trusted. Worth reporting as a diagn
 writeup.
 
 ---
+
+## 2026-12-15 — 15. Selection margin: calibration on a self-minted bank
+
+**Decided.** Change `match_best` to take the fitted arm only if `s_fit > s_nom + δ`, with
+**δ = 0.0225** (family A: plain nominal as the reference). → D-033. Before the first run, the choice
+rule was written into the docstring of `scripts/calibrate_margin.py`: among δ whose worst cell is no
+worse than −1 net item against null, keep those within 1 item of the best weighted near-hit, and take
+the middle one.
+
+**Alternatives ruled out.** (a) Guessing δ: the handoff ruled it out. (b) Family B, which compares
+fitted against nominal *with* `gamma_tip` profiled, so both arms get equal bias-axis freedom: it gives
+the same plateau and the same midpoint, so the pre-set tie-break picks A (fewer moving parts). (c)
+Detecting "no distortion" from the symmetry residual: not attempted.
+
+**Command.** `PYTHONPATH=scripts python scripts/calibrate_margin.py --per-cell 25 --seed 7701`
+(300 items, 25 per (level, profile) cell, cells on seeds 7701..7954, disjoint from every earlier
+seed). Per-item rows in `runs/calibrate_margin_rows_7701.json` (git-ignored, re-runnable).
+
+**Metrics.** Reference arms, weighted near-hit: null 0.818, nominal + profiled γ 0.878, always-fitted
+0.983 (worst cell hard/noisy-tip −1). Median of `s_fit − s_nom`, [p10, p90]:
+
+| profile | easy | medium | hard |
+|---|---|---|---|
+| miscalibrated | +0.072 [−0.000, +0.111] | +0.195 [+0.108, +0.264] | +0.424 [+0.254, +0.519] |
+| mixed | +0.089 [+0.019, +0.134] | +0.139 [+0.079, +0.255] | +0.264 [+0.178, +0.427] |
+| noisy-tip | +0.003 [−0.044, +0.032] | +0.008 [−0.042, +0.056] | −0.006 [−0.042, +0.024] |
+| warm-broad | −0.018 [−0.051, −0.005] | −0.012 [−0.055, −0.002] | +0.004 [−0.016, +0.030] |
+
+Family A sweep: δ = 0 → weighted 0.988 (+39 net vs null); δ = 0.0025 to 0.045 → **0.990 (+40)**;
+δ = 0.0475 to 0.05 → 0.985 (+38). Worst cell vs null is +0 at every δ. Fitted-arm share falls from
+67 % (δ = 0) to 56 % (δ = 0.0225). Family B: same plateau 0.000..0.045. cover2s **not measured**
+(G-2). Runtime 415 s, all fits cold, 8 workers.
+
+**Failure mode — this bank under-constrains the lower edge.** At δ = 0, no cell on this bank showed the
+(easy, noisy-tip) damage seen on seed 9001 (−2 there, +0 here). So the calibration measures where a
+margin *starts costing* real corrections (above 0.045, in the distorted profiles, where the margin
+sits at +0.07 to +0.42). It does not measure how large δ must be to stop the noisy-tip false
+positives. The noisy-tip p90 margin is +0.03 to +0.06, so δ = 0.0225 still lets roughly 10-25 % of
+noisy-tip items choose fitted. Whether that is enough has to be shown on the 9001 screen and a fresh
+bank (entry 16), not assumed from here.
+
+**Task 3 caveat.** δ is in units of the baseline matcher's correlation and depends on the noise
+level of synthetic maps. On real data the score scale differs, so this δ does not transfer as a
+number. The transferable part is the rule: penalise the arm with more freedom, by an amount
+calibrated on maps where the truth is known.
+
+---
+
+## 2026-12-15 — 16. Margin confirmed on two banks; refactor equivalence; submission path end to end
+
+**Decided.** Promote the δ = 0.0225 selector (D-033). Accept the symmetry-objective speed refactor
+(`prepare_map` / `map_coordinates`, written by a parallel session) as output-equivalent. Ship the
+D-018 tolerance-box rule at T = 0, the identity (D-034). Alternatives ruled out: shipping
+T = 0.002, the pre-set pick on bank 7701, which did not replicate (below); reverting the refactor,
+which is unnecessary because it reproduces every fit exactly.
+
+**Command.**
+- `PYTHONPATH=scripts python scripts/screen.py --per-cell 33 --seed 9001` (pre-refactor code, hash `78d1f16d4c40`)
+- `PYTHONPATH=scripts python scripts/screen.py --per-cell 33 --seed 9501` (fresh bank, cells 9501..9754; run under both `78d1f16d4c40` and the refactored `b1451c91ac4f`)
+- `PYTHONPATH=scripts python scripts/paired_fit_compare.py --seed 9501 --per-cell 33 --before 78d1f16d4c40 --after b1451c91ac4f`
+- `PYTHONPATH=scripts python scripts/calibrate_temperature.py --per-cell 25 --seed 7701 --fit-source 22971a3da4da`, then `--per-cell 33` at seeds 9001 and 9501
+- `python scripts/make_submission.py --split dev --out submissions/scratch_dev.csv`; `--split test --out submissions/test_v1_margin.csv`
+
+**Metrics.** Weighted near-hit, paired on identical items:
+
+| bank | null | margin 0 (D-032) | **margin 0.0225** | margin − margin 0 | worst cell vs null, margin 0 → 0.0225 |
+|---|---|---|---|---|---|
+| 9001 (n=396) | 0.862 | 0.994 | **1.000** | +0.008 ± 0.009 (+3 items) | easy/noisy-tip −2 → **+0** |
+| 9501 (n=396), fresh | 0.832 | 0.995 | **1.000** | +0.005 ± 0.007 (+2 items) | easy/noisy-tip −1 → **+0** |
+
+Per level on 9501 under margin 0.0225: easy 1.000 / medium 1.000 / hard 1.000 (null 0.985 / 0.924 /
+0.720). Selector − null +0.124 ± 0.032. Fitted-arm share on noisy-tip falls to 15-30 % (it was
+45-64 % at margin 0 on 9001). The 9501 null (0.832) is close to the published test baseline (0.842).
+cover2s **not measured** (G-2). 396/396 hits is a ceiling, not an error rate: the one-sided
+rule-of-three bound on the error rate is ~0.8 %.
+
+*Refactor equivalence* (9501, 396 items, before vs after): |v_cnp after − before| is **0.0 for every
+item**; median nu_rms 0.0244 / 0.0244, nu_max 0.0468 / 0.0468, paired Δ nu_rms +0.00000; screen
+table identical cell by cell. Runtime cold 772 s → **410 s** (1.9×, matching the parallel session's
+microbenchmark of 5,222 objective calls per fit). 8 test-item fits were written under `78d1f16d4c40`
+at 18:49:4x-52, during the parallel session's edit, and differ from both versions (v_cnp ~1e-5 V,
+gamma_tip up to 1.3). They come from an intermediate code state, and neither the CSV nor any screen
+uses them.
+
+*Temperature (D-018 rule).* Net items vs T = 0:
+
+| T | 7701 | 9001 | 9501 |
+|---|---|---|---|
+| 0.002-0.01 | +2 | 0 | 0 |
+| 0.02 | +1 | 0 | −1 |
+| 0.03 | +1 | −2 | −1 |
+| 0.05 | −2 | −5 | −2 |
+
+*Submission path.* Dev (organisers' 60, never used for tuning): near-hit easy 1.00 / medium 1.00 /
+hard 1.00, overall **1.000** (baseline 0.833); exact 1.00 / 0.95 / 0.95. Test: 240 rows, ids
+unique, no blanks, θ 1.00-1.10, ε 4-10, w0w1 {0.7: 51, 0.8: 122, 0.9: 67}; 270 s fitting, 8
+workers. A rebuild from the committed code reproduces `submissions/test_v1_margin.csv` byte for byte
+(that rebuild used cached fits; cold-refit determinism is shown by the equivalence run above).
+
+**Failure modes.** (1) The confirm banks sit at ceiling, so they cannot show a T > 0 gain; the
++2 on 7701 is two hard items and is not replicated, so T stays 0. Harm starts at T ≈ 0.02-0.03 on
+every bank. (2) Two sessions wrote into one tree. A mid-run edit to `nuisance.py` switched the cache
+key during the test run, and only the cache-key design (D-028) made the provenance recoverable.
+(3) Dev 60/60 cannot resolve error rates below ~5 %.
+
+**Task 3 caveat.** All 1.000s are on pseudo-experiments built by the same generator the method
+inverts, with exact particle-hole symmetry. They bound nothing about real samples (see entry 12).
+
+---

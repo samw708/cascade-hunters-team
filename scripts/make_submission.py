@@ -23,7 +23,13 @@ def main():
         B = Baseline()
         fn = lambda pe: dict(theta=(p := B.predict(pe["didv"], pe["gate"]))["theta"], eps=p["eps"], w0w1=p["w0w1"])
     else:
+        # Fit every item in parallel first (cached), so the sequential predict loop is all cache hits.
+        import time
+        from ch_team import cache
         from ch_team.inference import predict as fn
+        t0 = time.time()
+        cache.fit_many([ch.load_pseudo(pid, a.split) for pid in ch.pseudo_ids(a.split)])
+        print(f"fitted {a.split} in {time.time() - t0:.0f} s")
 
     sub = harness.run(fn, a.split)
     if a.out:
