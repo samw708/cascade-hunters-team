@@ -261,7 +261,7 @@ measures that directly, and its plateau confirms the conclusion survives realist
 ---
 
 ## D-016 — Acceptance target for `fit_axes`: nu_rms ≤ 0.02
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-024*
 
 **Context.** D-015 shows exact axes suffice but says nothing about how exact.
 
@@ -440,5 +440,99 @@ coupling them is withdrawn. B still needs resets for task 1 features.
 **If wrong.** On real experimental data the particle-hole symmetry is only approximate (strain,
 disorder), so task 3 may need the reset-anchor route after all. Pseudo-experiments are exactly
 symmetric by construction.
+
+---
+## D-024 — `nu_rms` is telemetry, not an acceptance criterion
+*2026-12-15 · Samuel · active*
+
+Supersedes D-016.
+
+**Context.** D-016 accepted `fit_axes` on median `nu_rms` ≤ 0.02. v2 of the fit met it (0.0191,
+from 0.0305) and the end-to-end score got *worse*.
+
+**Decision.** `nu_rms` is development telemetry only. Acceptance is paired end-to-end near-hit on
+frozen item banks. Any future proxy metric requires a logged sensitivity audit first: perturb each
+fitted parameter alone, record (proxy delta, score delta), and state in the entry **what the proxy
+cannot see**.
+
+**Why.** `nu_rms` measures the *filling* axis. `gamma_tip` shifts the *energy* axis, so two of the
+five fitted parameters lie in the proxy's null space — it is structurally incapable of seeing the
+failure that cost a day. Worse, D-016's threshold was calibrated by interpolating true axes toward
+the baseline's assumption, a one-dimensional error family that no real fit produces; the real fit's
+errors are five-dimensional and their *direction* matters.
+
+**Tripwire.** Any paired check where the proxy improves while weighted near-hit falls forces review
+of this entry.
+
+**If wrong.** Some extra evaluation compute. Asymmetrically cheap against the alternative.
+
+---
+
+## D-025 — Ship the gate-axis correction only; bias axis gated off
+*2026-12-15 · Samuel · active*
+
+**Context.** `fit_axes` recovers five parameters. Applying all of them regressed the score.
+
+**Decision.** `apply_axes` applies the gate map (`v_cnp`, `dv_per_nu`, `c_nl`) and leaves the bias
+axis (`de0`, `gamma_tip`) off. `APPLY_BIAS_AXIS = False`. Flipping it requires a paired study.
+
+**Why.** Paired over n = 100 hard/miscalibrated items across 4 seeds, identical items through every
+arm, near-hit with 95 % CI on the paired difference against the null:
+
+| arm | near | paired Δ vs null |
+|---|---|---|
+| null | 0.530 | — |
+| **fit, gate only** | **0.890** | **+0.360 ± 0.113** |
+| fit, gate + de0 | 0.880 | +0.350 ± 0.113 |
+| fit, gate + de0 + gamma_tip | 0.640 | +0.110 ± 0.130 |
+| oracle, gate only | 0.870 | +0.340 ± 0.116 |
+| oracle, all five | 0.990 | +0.460 ± 0.102 |
+
+Two readings. First, **the fitted gate correction is statistically indistinguishable from the
+perfect one** (0.890 vs 0.870) — the gate axis is solved. Second, the bias axis *does* carry real
+headroom (+0.12, oracle 0.87 → 0.99), but our `gamma_tip` is too poorly identified to claim it:
+median |error| 1.3 meV per unit filling is ~5 meV of spurious shift at the edges, and applying it
+costs −0.25. The general rule: **do not correct what you cannot estimate** — a fitted correction
+ships only when applying the noisy estimate beats applying nothing.
+
+**If wrong.** We leave +0.12 near-hit on the table. Reclaimable only by a better `gamma_tip`
+estimator, validated by noise injection before integration.
+
+---
+
+## D-026 — Frozen item banks, paired arms, no seed/version confounds
+*2026-12-15 · Samuel · active*
+
+**Context.** The v1 "0.50 → 0.80" result and the v2 "regression" were both measured on n = 20-25
+unpaired items at *different seeds*, changing the code and the data in the same comparison. At that
+size one item is 4-5 points. A fixed arm (oracle, gate only) scored 0.84 / 0.96 / 0.80 / 0.92 / 0.80
+across five seeds at n = 25 — so both the earlier 0.84 and the later 1.00 were draws from the same
+distribution, and neither was evidence of anything.
+
+**Decision.** Comparisons run identical items through every arm. The item bank never changes in the
+same comparison as the code. Report per-item outcomes and the paired difference with a CI, never a
+bare rate. Screen at n = 100, decide at n = 400, with a separate untouched bank for promotion.
+
+**Why.** Paired n = 100 resolves Δ ≈ 0.12; unpaired n = 25 resolves nothing. Both of our false
+conclusions — one optimistic, one pessimistic — came from the same flaw, so being right the second
+time was luck, not method.
+
+**If wrong.** The banks could be unrepresentative of the hidden test mixture; checked against the
+60 dev items, which stay quarantined.
+
+---
+
+## D-027 — Standing do-no-harm check on saturated profiles
+*2026-12-15 · Samuel · active*
+
+**Decision.** Every candidate change is scored on all four profiles, including the ones already at
+ceiling. A net loss of two or more items on a saturated profile blocks the change pending
+investigation. Also report mean |applied correction| on zero-distortion items, which should be ~0.
+
+**Why.** The failure announced itself for free: `noisy-tip` went 1.00 → 0.96, a profile with no
+axis distortion where a correction can only do harm. We had that signal one step before the
+forensics and did not look. The cheapest diagnostic available is "did I break what already worked".
+
+**If wrong.** Occasional false blocks from noise; the paired CI distinguishes them.
 
 ---

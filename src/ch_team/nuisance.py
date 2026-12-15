@@ -18,6 +18,7 @@ Fit on the data alone - the nominal calibration in meta.json is the *reported* o
 """
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import minimize
 
 from .interfaces import AxisFit, NOMINAL_DV
@@ -44,7 +45,8 @@ def edge_scale(gate, v_cnp=0.0, c_nl=0.0):
     return span / (2 * NU_MAX)
 
 
-def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=61, n_w=81):
+def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=81, n_w=101,
+                      smooth_meV=1.5):
     """RMS mismatch between D(w, nu) and D(-w, -nu) under a candidate axis fit.
 
     The cascades are built by particle-hole mirroring, A(w, -nu) = A(-w, nu), so the measured map
@@ -55,7 +57,11 @@ def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=61, n
     of the symmetry entirely and must come from `edge_scale` or from the template match. It does
     constrain `c_nl` (curvature breaks the oddness), `de0` (even in nu) and `gamma_tip` (odd).
     """
-    f = RegularGridInterpolator((np.asarray(bias, float), np.asarray(gate, float)), normalise(didv),
+    bias = np.asarray(bias, float)
+    M = normalise(didv)
+    if smooth_meV:                      # hard items carry ~7 % white noise; smoothing sharpens the minimum
+        M = gaussian_filter1d(M, smooth_meV / abs(bias[1] - bias[0]), axis=0)
+    f = RegularGridInterpolator((bias, np.asarray(gate, float)), M,
                                 bounds_error=False, fill_value=np.nan)
     nu = axes.nu(gate)
     lim = min(nu_lim, abs(nu[0]), abs(nu[-1]) ) * 0.98
@@ -71,7 +77,7 @@ def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=61, n
     return float(np.sqrt(np.mean((A[m] - B[m]) ** 2)))
 
 
-def fit_axes(pe, restarts=3, matcher=None) -> AxisFit:
+def fit_axes(pe, restarts=5, matcher=None) -> AxisFit:
     """pe: dict(bias, gate, didv, current) -> AxisFit with per-field sigma.
 
     Two stages, following the structure of the problem rather than a parameter list:
@@ -85,33 +91,37 @@ def fit_axes(pe, restarts=3, matcher=None) -> AxisFit:
     one axis parameter the template match can resolve better than we can.
     """
     bias, gate, didv = pe["bias"], pe["gate"], pe["didv"]
-    dv0 = edge_scale(gate)
-
-    def obj(x):
-        v_cnp, c_nl, de0, gamma = x
-        if abs(c_nl) > 0.4 or abs(de0) > 4.0 or abs(gamma) > 3.0:
-            return np.inf
-        return symmetry_residual(didv, bias, gate, AxisFit(v_cnp, dv0, c_nl, de0, gamma))
-
     mid = 0.5 * (gate[0] + gate[-1])          # the span is centred on the CNP, so this is a seed
-    best = None
-    for dv_seed in (0.0, -1.0, 1.0)[:restarts]:
-        x0 = np.array([mid + dv_seed, 0.0, 0.0, 0.0])
-        r = minimize(obj, x0, method="Nelder-Mead",
-                     options=dict(xatol=1e-3, fatol=1e-6, maxiter=1200))
-        if best is None or r.fun < best.fun:
-            best = r
-    v_cnp, c_nl, de0, gamma = best.x
-    out = AxisFit(v_cnp=float(v_cnp), dv_per_nu=float(dv0), c_nl=float(c_nl),
-                  de0=float(de0), gamma_tip=float(gamma),
-                  sigma=dict(v_cnp=0.15, dv_per_nu=0.35, c_nl=0.03, de0=0.3, gamma_tip=0.3,
-                             residual=float(best.fun)))
-    if matcher is not False:
-        out, scores = refine_scale(pe, out, matcher=matcher)
-        out = AxisFit(out.v_cnp, out.dv_per_nu, out.c_nl, out.de0, out.gamma_tip,
-                      sigma=dict(v_cnp=0.15, dv_per_nu=0.12, c_nl=0.03, de0=0.3, gamma_tip=0.3,
-                                 residual=float(best.fun), posterior=scores))
-    return out
+    dv, x = edge_scale(gate), np.array([mid, 0.0, 0.0, 0.0])
+    scores, fun = None, np.inf
+
+    for sweep in range(2):                    # symmetry <-> lever arm; c_nl and nu(gate) both need dv
+        def obj(z):
+            v_cnp, c_nl, de0, gamma = z
+            if abs(c_nl) > 0.4 or abs(de0) > 4.0 or abs(gamma) > 3.0:
+                return np.inf
+            return symmetry_residual(didv, bias, gate, AxisFit(v_cnp, dv, c_nl, de0, gamma))
+
+        best = None
+        seeds = [x] + [np.array([mid + d, 0.0, 0.0, 0.0]) for d in (-1.5, 1.5, -0.5, 0.5)]
+        for x0 in seeds[:max(1, restarts)]:
+            r = minimize(obj, x0, method="Nelder-Mead",
+                         options=dict(xatol=5e-4, fatol=1e-8, maxiter=2500, maxfev=2500))
+            r = minimize(obj, r.x, method="Nelder-Mead",       # restart the simplex from its own answer
+                         options=dict(xatol=2e-4, fatol=1e-9, maxiter=1500))
+            if best is None or r.fun < best.fun:
+                best = r
+        x, fun = best.x, float(best.fun)
+        axes = AxisFit(float(x[0]), float(dv), float(x[1]), float(x[2]), float(x[3]))
+        if matcher is False:
+            break
+        axes, scores = refine_scale(pe, axes, matcher=matcher)
+        dv = axes.dv_per_nu
+        x = np.array([axes.v_cnp, axes.c_nl, axes.de0, axes.gamma_tip])
+
+    return AxisFit(float(x[0]), float(dv), float(x[1]), float(x[2]), float(x[3]),
+                   sigma=dict(v_cnp=0.10, dv_per_nu=0.12, c_nl=0.02, de0=0.25, gamma_tip=0.3,
+                              residual=fun, posterior=scores))
 
 
 def refine_scale(pe, axes, matcher=None, nu_margin=0.5):
@@ -154,6 +164,34 @@ def refine_scale(pe, axes, matcher=None, nu_margin=0.5):
 def baseline_axes(pe) -> AxisFit:
     """The null: what the baseline assumes. Use as the control in every A/B comparison."""
     return AxisFit(v_cnp=0.0, dv_per_nu=NOMINAL_DV)
+
+
+# ----------------------------------------------------------------------------- applying a fit
+APPLY_BIAS_AXIS = False     # gated OFF by measurement; see D-025. Do not flip without a paired study.
+
+
+def apply_axes(pe, axes, bias_axis=None):
+    """Apply an AxisFit to a map. Returns (didv, gate_rescaled) ready for the matcher.
+
+    `gate_rescaled = 9.5 * axes.nu(gate)` makes any matcher that assumes nu = V_g/9.5 see the
+    corrected filling, so this works with the organisers' baseline unmodified.
+
+    The bias-axis correction (de0, gamma_tip) is OFF by default. It is not that the bias axis does
+    not matter - with *true* axes it is worth +0.12 near-hit (oracle_gate 0.87 -> oracle_full 0.99,
+    paired n=100). It is that our gamma_tip estimate is too poor to apply: median |error| 1.3 meV
+    per unit filling is ~5 meV of spurious shift at the map edges, and applying it costs -0.25
+    (fit_gate 0.89 -> fit_full 0.64). A correction only ships when applying the *noisy* estimate
+    beats applying nothing.
+    """
+    from cascade_hunters.baseline import DV as _DV
+    use_bias = APPLY_BIAS_AXIS if bias_axis is None else bias_axis
+    nu = axes.nu(pe["gate"])
+    didv = pe["didv"]
+    if use_bias:
+        bias = np.asarray(pe["bias"], float)
+        didv = np.stack([np.interp(bias + axes.de0 + axes.gamma_tip * n, bias, didv[:, j])
+                         for j, n in enumerate(nu)], axis=1)
+    return didv, _DV * nu
 
 
 # ----------------------------------------------------------------------------- scoring A
