@@ -12,6 +12,29 @@ import numpy as np
 from .interfaces import Features
 
 
+def prepare_real(didv, bias, nu, emax=40.0, numax=3.8, smooth_mV=6.0):
+    """Clean a real STM map before feature extraction (log B-11; candidate, not yet validated).
+
+    Real maps carry a broad energy-dependent background and very bright remote-band regions
+    near |nu| = 4 that outshine the cascade, so the tracker follows them instead (B-11).
+      1. crop to |bias| <= emax mV and |nu| <= numax, sort columns by nu
+      2. subtract each row's median over gate (energy-dependent background)
+      3. subtract a Gaussian-smoothed copy along bias (keeps peaks narrower than ~smooth_mV)
+      4. clip negatives to 0
+    For Task 1 the same function must be applied to theory renders too, so both are measured
+    identically. Returns (didv, bias, nu).
+    """
+    from scipy.ndimage import gaussian_filter1d
+    didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
+    o = np.argsort(nu)
+    didv, nu = didv[:, o], nu[o]
+    rows, cols = np.abs(bias) <= emax, np.abs(nu) <= numax
+    didv, bias, nu = didv[rows][:, cols], bias[rows], nu[cols]
+    didv = didv - np.median(didv, axis=1, keepdims=True)
+    didv = didv - gaussian_filter1d(didv, smooth_mV / np.median(np.diff(bias)), axis=0)
+    return np.clip(didv, 0, None), bias, nu
+
+
 def band_energy_per_column(didv, bias, method="track", reset_cost=0.5, slide_cost=0.03,
                            up_cost=0.1, up_tol=3.0):
     """For each column (one filling nu), the energy in mV of the band. (n_gate,) array.

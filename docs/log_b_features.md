@@ -419,3 +419,47 @@ collisions dropped 3 resets, 4 windows over 86 cascades. Easy/noisy-tip seed 700
 cascade: reset-ν slots differ by 0.000. near-hit, cover2s: *not measured* (n/a, B-9).
 
 **Breaks / Task 3.** None seen on synthetic data. Real-sample comparison untested.
+
+---
+
+### B-11 · 2026-12-15 · Failure: B's features do not work on raw real STM maps; `prepare_real` candidate
+
+**Decision.** Real maps go through `prepare_real` (crop to |bias| ≤ 40 mV and |ν| ≤ 3.8,
+subtract each row's median over gate, subtract a 6 mV Gaussian-smoothed copy along bias, clip
+at 0) before feature extraction. Candidate only: not validated, not used by `features()`
+automatically. For Task 1 the same step must be applied to theory renders, so both sides are
+measured the same way.
+
+**Why / alternatives.** First run of B's features on real data (authors' ν calibration). Raw,
+the tracker follows the bright remote-band regions near |ν| = 4 and the broad background, not
+the cascade: Wong 2020 gives only 2 "resets" at ν −3.93 / +3.99 (band edges), Choi 2021 none.
+Viewed by eye (plot below), the cascade lines are faint on a bright background. After
+`prepare_real` the lines stand out and the tracker follows them. Alternatives not tried:
+per-column normalisation only, a second-derivative (curvature) map, which STM papers often use
+to sharpen peaks.
+
+**If wrong.** Background subtraction can create or remove features: a 6 mV high-pass suppresses
+anything broader than ~6 mV, and the row-median step removes features present at all gates.
+Any Task 1 statement about real-vs-theory differences could then be an artefact of the
+preprocessing, unless theory is put through the identical step.
+
+**Run.** `./.venv/bin/python scripts/b_real_first_look.py` (numbers);
+`... --plot /tmp/ch_plots/real.png` (map + tracked band). No randomness, no seed.
+Panels: wong2020/fig1c_low_res, oh2021/fig1c, choi2021natphys/fig4a.
+
+**Numbers.** Resets found (ν), raw → prepared:
+- wong2020: −3.93, 3.99 → 0.40, 1.67
+- oh2021: −3.90, −0.09, 3.72, 4.04 → −2.99, −0.05, 2.22, 2.22
+- choi2021natphys: none → −2.04, 0.24, 3.67
+Windows found, prepared: wong 4, oh 4, choi 7. No ground truth for real data; correctness
+*not measured*. near-hit, cover2s: n/a.
+
+**Breaks / Task 3.**
+- By eye, all three maps show a clear reset at ν ≈ 0 (band jumps from ≈ −20 to ≈ +20 mV). The
+  prepared detector reports it for oh2021 (−0.05) and choi (0.24), but for wong2020 only as 0.40.
+- oh2021 reports the same reset twice (2.22, 2.22): two up-steps close together map to the same
+  onset/fade. A bug to fix (merge resets with identical onset and fade).
+- Real morphology differs from IPT pseudo-experiments: e.g. oh2021 shows a band pinned near 0
+  for ν ≈ −3…−2, sliding to −24 mV by ν = 0, then pinned near +2 mV for ν ≈ 0.5…2. Detector
+  thresholds (15 mV jump, 5 mV window) were set on IPT renders and may not suit this.
+- Real maps are not mirror symmetric (D-023), so B's sym checks cannot validate any of this.
