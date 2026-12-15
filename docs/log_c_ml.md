@@ -792,3 +792,47 @@ depends on device and conditions and that the verdict does not detect.
 rather than the minima, is the next thing to try, on held-out data. (2) The verdict should carry
 an explicit "accuracy unverified" flag unless an external reference exists. (3) The θ² test needs
 angle steps large enough that θ² changes by more than the angle uncertainty (≥ 0.05°).
+
+## 2026-12-15 — 23. Tip gating vs the authors' per-pixel filling (Xiao 2026 QTM): refused, then a post-hoc fail
+
+**Decided.** Narrow the tip-gating claim of entry 19. What is measured is the tilt of the ν = ±4
+gap feature against bias; it is evidence of gating only as a **common-mode** tilt shared by both
+edges (gating shifts every fixed-filling feature the same way, while a particle-hole-symmetric gap
+shape would tilt the two edges oppositely). A single-edge tilt is not interpretable as gating. The
+claim is not validated against an independent gating reference. `realaxes.py` unchanged.
+
+**Data.** xiao2026 fig4a/fig4b (quantum twisting microscope; shared by the authors for this
+hackathon, not openly licensed: read from the dataset cache, never committed). dI/dV(V_b, gate
+step) with the authors' filling per pixel `nu_2d`, including their bias-gating correction; the
+organisers' README calls it "a real case of the tip-gating distortion".
+
+**Command.** `PYTHONPATH=src python scripts/real_xiao_tip.py`
+
+**Pre-registered test** (criteria fixed before the run: κ same sign and within 25 % of the
+reference; lever arm within 5 %; a refusal is not a pass). Both maps **refused** by
+`fit_gate_axis`: at V_b = 0 the scan covers ν = −3.83..+5.11, so the ν = −4 edge is outside it and
+no lever arm can be formed. That refusal is correct by the method's own logic, but it is not a
+pass: neither lever arm nor tip gating is tested by it.
+
+**Metrics.** Post-hoc single-edge test (designed after the refusal, labelled as such; criterion fixed before
+running). Tilt of the ν ≈ +4 zero-bias feature alone, edge from our own dip, window ±5 steps:
+
+| map | edge | our tilt [steps/mV] | authors' ν contour, same rows | global plane fit | result |
+|---|---|---|---|---|---|
+| fig4a | step 72.2 (ν +4.13) | −0.157 ± 0.012 (13 rows) | +0.0116 | +0.040 | **FAIL** (ratio −13.5) |
+| fig4b | step 69.7 (ν +3.85) | −0.071 ± 0.025 (8 rows) | +0.0116 | +0.040 | **FAIL** (ratio −6.1) |
+
+The authors' filling at the edge changes by only ±0.02 over |V_b| ≤ 12 mV (their bias gating is
+strongly nonlinear: weak near zero bias, ~1.6 in ν over ±140 mV). Our feature tilts the opposite
+way and by 6-13x more, so on this instrument the tracked tilt is dominated by the feature's own
+shape in the (V_b, ν) plane, not by gating.
+
+**What survives from entry 19.** On Wong both edges tilt with the same sign in two devices
+(−0.139/−0.145 and −0.110/−0.092 V/mV), which is the common-mode signature of gating, and
+deshearing wong2020 fig1c moved C's gamma_tip off its bound. That is consistent with gating, not
+proof of it. `fit_tip_gating` already requires two agreeing edges for "supported", which matches
+this logic; the single-edge test here was the wrong test and is recorded because it was run.
+
+**Failure modes.** (1) No STM map with an independent gating reference exists in the challenge
+data. (2) The QTM probe is momentum-selective, so its ν ≈ 4 feature need not be the
+band-insulator gap that STM sees; the comparison across instruments is weak in both directions.
