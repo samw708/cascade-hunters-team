@@ -882,3 +882,123 @@ Oh −0.03), and are confounded by temperature (Oh's 0.25 K superconducting / co
 twist varies across a device. (2) Heterostrain is the obvious unmodelled term. (3) Reset
 extraction on real data is B's open problem, and a better extractor could change the feature
 verdict either way.
+
+## 2026-12-15 — 25. Literature check: entry 24 compared two different devices; supersedes its premise
+
+**Decided.** Entry 24's premise is withdrawn: the oh2021 panels (Fig. 1c, 1d) are *not* Wong 2020's
+Device A, so its 3.6σ "same-gate" inconsistency and the implied 1.198° are void as a same-device
+test (the two lever arms themselves stand). The same-device question is re-opened on Oh's Fig. 1f
+(below), with a pass rule to be fixed in its own entry before that map is analysed. Tell D that
+`realdata.DEVICE_A` on D's branch pools the same two different stacks (not edited here: D's lane).
+This is the first entry that uses outside literature rather than the supplied files alone.
+
+**Command.** `curl -sL -o ~/ch-data-scout/papers/oh2021/oh2021_arxiv.pdf https://arxiv.org/pdf/2109.13944`
+(md5 f00735b8dcd2aae3a1d5e6bf59a1615a), text extracted with pypdf, `grep -n -i 'Device A\|Device B'`;
+`curl -s https://zenodo.org/api/records/5722484` (file list); `curl -sL -o
+~/ch-data-scout/oh2021_zenodo/fig1f "https://zenodo.org/records/5722484/files/fig1f?download=1"`
+(md5 8c3ea5b80f0904d5290dfdad37fe1a39, matches the record). Three literature searches by
+sub-agents (sample physics, THF/DMFT theory, STM calibration); only the quotes marked *verified*
+below were checked against primary text here. Nothing outside `docs/` changed.
+
+**Metrics.** No new fit numbers; **not measured**: the Fig. 1f test. Facts, with status:
+
+| claim | source | status |
+|---|---|---|
+| "As Device B is Device A from Ref. 20 [Wong 2020]"; Oh Device A made with Elvacite instead of PMMA | Oh 2021 Methods, arXiv:2109.13944 | *verified* |
+| Oh Device A: 1.13°, 0.4 % strain; Oh Device B: 1.06°, 0.1 % strain; Fig. 1f = "Same as d, except for Device B" | Oh 2021 Fig. 1 caption | *verified* |
+| Wong Device A: λ ≈ 13.3 nm, 1.06°, **0.1 %** strain; angles "within ±0.01°" | Wong 2020, arXiv:1912.06145 | *verified* (corrects entry 24's "none stated") |
+| Wong's ν ticks: "Equally spaced shaded bars are drawn over dips in the zero-bias conductance" | Wong 2020 ED Fig. 1 | *verified*: Wong's calibration is the same observable as `fit_gate_axis`, so entry 18's agreement with it is not independent |
+| Cascades seen at 0.97–1.17° within Devices A and B | Wong 2020 ED caption | *verified* |
+| Oh Fig. 1f: V_g −36.6..−10 V (134 × 0.2 V), V_s ±40 mV (401), ~0.2 K | Zenodo file, loaded | *verified* |
+| Choi 2021 ν from Landau fans (ν = 0, ±4); θ from AA spacing at 2 K; high-T angles deduced from ν = ±4 | Choi Nat. Phys. SI §2 | agent-reported |
+| Choi Nature 2021: B = 0 gap features sit "below (in V_Gate) the expected gap position" | arXiv:2008.11746 | agent-reported; a candidate cause of entry 22's low-biased lever arms |
+| Tip/back-gate capacitance ratio ≈ 20 from tilted charging lines; setpoint-dependent | Choi 2019, arXiv:1901.02997 | agent-reported; same size as our κ in filling units (≈0.014 ν/mV) |
+| Twist disorder within one device: span 0.10–0.13°, σ ≈ 0.025° | Uri 2020, arXiv:1908.04595 | agent-reported |
+| Rai et al. PRX 2024 used CT-QMC, not IPT; IPT for THF is Călugăru et al. arXiv:2509.18256: μ(ν) off by ≤10 meV at ν ≈ 0.6–0.9, "more Mott-like", gaps not exactly at integers | 2309.08529, 2509.18256 | agent-reported |
+| THF-DMFT with 0.15 % strain + relaxation (Crippa, …, Wehling) gives the ±10 meV feature and particle-hole asymmetry absent from unstrained DMFT | arXiv:2509.19436 | agent-reported |
+| Ordering at ~15 K (ν = 0, −1) and ~10 K (ν = −2) in THF-DMFT; grid is at 11.6 K, data at 0.2–6 K | 2309.08529 | agent-reported |
+| No published quantitative THF-DMFT fit to Wong/Oh/Choi STM cascades; no SBI/emulator on TBG cascades | searches | agent-reported (absence) |
+
+**Reading.** (1) The organisers' question "whether Wong 2020 and Oh 2021 agree for one device" can
+only be answered with Oh Device B, and the only Device B gate map is Fig. 1f, which the organisers
+did not convert. (2) Entry 24's lever-arm numbers remain valid as two devices; the 3.6σ is then
+expected (different stacks, different hBN), not a finding. (3) Edge-pinned ε and θ in C's real fits
+(entry 19) are better read as model misspecification (strain, particle-hole asymmetry, 11.6 K vs
+sub-6 K, IPT bias) than as physical values; this is a reading, not a measurement.
+
+**Failure modes.** (1) Agent-reported rows can be wrong; each must be checked before it goes into a
+team claim. (2) Fig. 1f spans ν ≈ −4.1..−1.3 on Wong's calibration, and at 0.2 K the
+superconducting gap suppresses zero-bias conductance between ν = −2 and −3, so the zero-bias dip
+observable used by `fit_gate_axis` is confounded there; the test design must allow for this.
+(3) Same device does not mean same spot: with σθ ≈ 0.025°, the lever arm can differ by ~5 %
+between locations.
+
+## 2026-12-15 — 26. Pre-registration: same-device test on Oh 2021 Fig. 1f (Device B = Wong Device A)
+
+**Decided.** Fix the test before Fig. 1f is analysed (only its axes have been read, entry 25). The
+question is the organisers' "do two measurements of one device agree", asked of the lever arm,
+which depends on the gate dielectric and the local angle, not on the cooldown's charge offset.
+
+**Command.** `python scripts/real_oh_device_b.py ~/ch-data-scout/oh2021_zenodo/fig1f`
+(written after this entry; data not committed). Detector: `realaxes.zero_bias_ratio` and
+`realaxes._dips` with their frozen constants (`realaxes.py` md5 290a8480ff83ff0241e8c45d0bdfd8b6,
+unchanged since 672533d). Bias V → mV and gate sorted increasing; no other processing.
+
+**Metrics.** **not measured** yet. Rule, fixed here:
+
+- *Reference.* Wong 2020 Device A, data-derived lever arm 9.400 ± 0.225 V/ν (entry 18). Tolerance
+  for "same device": σ = 0.225 ⊕ 5 % twist disorder between spots (σθ ≈ 0.025°, entry 25)
+  = 0.52 V/ν.
+- *Estimator.* Integer comb: for dv in 6.00–15.00 V/ν (0.01 steps), with the offset c free, score
+  = RMS over detected dips of the distance from (V_i − c)/dv to the nearest integer. Dips are
+  every minimum `_dips` returns (depth below DEEP = 0.25); none removed by hand.
+- *Verdicts.* INCONCLUSIVE if fewer than 3 dips, or if the best score exceeds 0.15 ν, or if more
+  than one separate local minimum (more than 0.5 V/ν apart) scores ≤ 0.15 ν. Otherwise PASS if
+  |dv_best − 9.400| ≤ 2σ = 1.04 V/ν, else FAIL. Reported but not a verdict: dv_best against Oh
+  Device A's 12.009 V/ν (entry 18), and the dv range scoring within 0.05 ν of the best.
+
+**Reading.** A PASS says the two papers agree on the device's gate response; a FAIL with a clean
+comb says they do not (spot-to-spot angle beyond 5 %, or a changed gate stack). An INCONCLUSIVE is
+not a pass.
+
+**Failure modes.** (1) At ~0.2 K the superconducting gap (ν between −2 and −3) and the correlated
+insulator can add zero-bias minima off the integers; the 0.15 ν cut and the ambiguity rule are
+meant to turn that into INCONCLUSIVE, not a false verdict. (2) The span is only ~2.8 ν, so at most
+3–4 integer dips can appear. (3) Combs at simple ratios of the true dv can also fit; the dv window
+6–15 excludes ×½ and ×2 of 9.4 but not every ratio, hence the ambiguity rule.
+
+## 2026-12-15 — 27. Same-device test on Oh Fig. 1f: INCONCLUSIVE (no dips); post-hoc consistent with Wong's calibration
+
+**Decided.** Record the entry-26 verdict as INCONCLUSIVE and do not re-run with a loosened
+detector (that would be a second, post-hoc test). The organisers' "one device" question stays
+open on the lever arm; the post-hoc reading below goes into the team's Task 3 notes only with
+that label.
+
+**Command.** `python scripts/real_oh_device_b.py ~/ch-data-scout/oh2021_zenodo/fig1f`; post-hoc
+profile inline (`zero_bias_ratio` local minima, `scipy.signal.argrelmin`, order 3), and
+`realaxes.fit_gate_axis` on wong2020 fig1c_low_res for the reference offset.
+
+**Metrics.** Loading: the file's last gate sweep (−36.6 V) is unfinished (161 missing points at
+V_s ≥ +8 mV) and that column is dropped; 133 × 401 remain, V_g −36.4..−10.0 V.
+*Pre-registered:* median zero-bias ratio 0.76; dips below DEEP = 0.25: **0** → **INCONCLUSIVE**.
+*Post-hoc (not a verdict):* the ratio's minima are 0.33 at −36.4 V (scan end), a shoulder 0.51 at
+−34.6 V, and a broad minimum 0.60 at −24.6 V; maximum 1.12 near −15 V.
+Wong Device A on its own cooldown (data-derived, entry 18): v_cnp 1.36 V, 9.400 V/ν, so ν = −4, −3,
+−2 at −36.2, −26.8, −17.4 V. Carried to Fig. 1f with **no** offset refit: the strongest
+suppression sits at the predicted ν = −4 (−36.2 V predicted, scan ends at −36.4 V), and the broad
+minimum at −24.6 V maps to ν = −2.76, inside the ν = −2..−3 range where Oh place the
+superconducting gap; Oh's two Device B spectra (−19.8, −25.6 V) map to ν = −2.25 and −2.87.
+
+**Reading.** (1) The frozen detector was set on ~6 K maps (sharp integer dips); at ~0.2 K with
+0.2 mV steps, the zero-bias signal is dominated by broad correlated/superconducting suppression,
+so the pre-registered comb had nothing to fit. (2) Post hoc, Wong's calibration from 2020 places
+Fig. 1f's features at sensible fillings without any adjustment, which is what one device on one
+gate predicts; but it rests on one feature at the scan edge and one broad minimum, so it cannot
+measure the lever arm. (3) A real lever-arm test needs a second sharp marker in Fig. 1f; the
+finite-bias cascade (resets) is the candidate, and that is B's extractor (entry 24: not yet
+validated on real maps).
+
+**Failure modes.** (1) The ν = −4 coincidence uses the last column of the scan; a minimum at an
+edge is partly an edge effect. (2) The gate offset can drift between cooldowns (2020 vs 2021), so
+the zero-offset agreement may be partly luck. (3) The post-hoc reading was formed after the
+verdict and must not be cited as a pass.
