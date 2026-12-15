@@ -625,3 +625,55 @@ in grid steps of 0.02, so single-step differences are within tolerance and do no
 (2) KAPPA_FLOOR and the gap-tracking window were set on the same panels they are reported on.
 (3) Deshear holds the edge column outside the scan; that touches only |V_b| x kappa ≲ 1.7 V at
 the gate ends. (4) C's code is as of `d6e6046`.
+
+## 2026-12-15 — 20. Gate curvature is not identifiable on real maps; same-device reproducibility
+
+**Decided.** Do not fit c_nl on real data; report v_cnp as the midpoint of the nu = +-4 edges under
+c_nl = 0, with a stated systematic. Treat the cross-scan edge reproducibility as the calibration of
+the lever-arm sigma. No code change.
+
+**Command.** Inline exploration with `realaxes.fit_gate_axis`, `zero_bias_ratio` and `_dips` on the
+panels below (numbers reproduced here; promote to a script if this is revisited).
+
+**Metrics.** *Curvature from three anchors*, c_nl = (V+ + V− − 2 V0)/32 with V0 the CNP dip:
+
+| panel | CNP half-depth region | width [ν] | c_nl resolution [V/ν²] (CNP and edge widths) |
+|---|---|---|---|
+| wong2020 fig1c_low_res | +0.0..+8.0 V | 0.85 | ±0.26 |
+| oh2021 fig1c | −6.8..+6.6 V | 1.12 | ±0.42 |
+| choi2021natphys fig4a | +0.32..+1.06 V | 0.58 | ±0.026 (at dv = 1.28) |
+| wong2020 fig3a | −2.0..−1.5 V | 0.05 | ±0.12 (edge widths dominate) |
+
+Every resolution is as large as or larger than a plausible curvature (the generator's hard range is
+±0.1 V/ν² at dv ≈ 9.5). Zero-bias conductance at charge neutrality is suppressed over a range of
+filling, not at a point, so the CNP is not a sharp anchor. Consequence: v_cnp = (V+ + V−)/2
+carries a systematic 16|c_nl|, ~±1.6 V at dv ≈ 9.5. The fig3a "CNP error" in entry 18 (−2.57 vs
+−1.10 V) sits inside it; the actual disagreement is the nu = +4 edge (A 35.9 V, paper 38.1 V), which
+the verdict already flagged as broad (half-width 3.0 V).
+
+*Same device, two scans* (no paper values used):
+
+| device | edge | scan 1 | scan 2 | difference |
+|---|---|---|---|---|
+| wong2020 Device A | ν = −4 | −36.24 V (fig1c low_res) | −37.54..−36.00 V cluster (high_res) | ≤ 0.6 V |
+| wong2020 Device A | CNP | 2.44 V | 1.18..2.44 V | ≤ 1.3 V |
+| wong2020 Device B | ν = −4 | −41.06 V (fig3a, 0 T) | −42.50 V (fig3b, 9 T) | 1.4 V |
+| wong2020 Device B | ν = +4 | 35.92 V | 36.52 V | 0.6 V |
+
+Lever arm, device B: 9.62 (fig3a) vs 9.88 V/ν (fig3b, from its dips; the panel itself is refused
+for low contrast), 2.7 % apart. Edges reproduce to 0.6-1.4 V (0.06-0.15 ν) between scans, i.e. a
+lever-arm reproducibility of ~1-3 %, consistent with the quoted half-width sigma (±0.225 on 9.40 =
+2.4 %). This is the first check that uses no paper calibration.
+
+*"Device A" across papers.* Data-derived lever arms: wong2020 fig1c 9.40 ± 0.23, oh2021 fig1c
+12.01 ± 0.23 V/ν, ~11 combined sigma apart. The difference D flagged in the metadata (9.48 vs 12.12,
+`realdata.DEVICE_A` on D's branch) is in the data itself, so the two scans do not share a gate
+configuration and should not be pooled as one device for the consistency check.
+
+*Integer filling, oh2021 fig1d* (ν ≈ −3.6..−2.0): zero-bias suppression (superconducting-gap
+region) spans ν_A ≈ −3.2..−2.4, and conductance jumps near ν_A ≈ −2.1. A's and the paper's
+calibrations differ by 0.04 ν across this window, so it **does not discriminate** between them.
+
+**Failure modes.** (1) Two devices, four scans: thin. (2) fig3b is at 9 T; a field can move gap
+edges, so device B's 1.4 V is an upper bound on scan-to-scan scatter. (3) The high_res ν = −4 dip is
+a 2.5 V-wide cluster, not a point.
