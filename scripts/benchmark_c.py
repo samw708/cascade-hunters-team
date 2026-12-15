@@ -61,41 +61,50 @@ def _eval_and_report(name, items, answers, fn, matcher_infer=None):
     return sub, res
 
 
-def calibrate_params(n_per_cell=25, seed=1001):
-    """Evaluate calibration split and sweep (beta, sigma_floors) on saved marginal terms."""
-    print(f"Generating calibration split (n_per_cell={n_per_cell}, seed={seed})...")
-    items, answers = harness.make_synth_split(n_per_cell=n_per_cell, seed=seed)
+def calibrate_params(n_per_cell=60, seed=1003):
+    """Evaluate hard-only calibration split (seed=1003) and sweep beta <= 350 + sigma floors."""
+    print(f"Generating hard-only calibration split (n_per_cell={n_per_cell}, seed={seed})...")
+    items, answers = harness.make_synth_split(n_per_cell=n_per_cell, seed=seed, levels=("hard",))
     matcher = CascadeMatcher()
 
     B = Baseline()
     base_fn = lambda pe: dict(theta=(p := B.predict(pe["didv"], pe["gate"]))["theta"], eps=p["eps"], w0w1=p["w0w1"])
-    _eval_and_report("Baseline (cal split)", items, answers, base_fn)
+    _eval_and_report("Baseline (cal split, hard only)", items, answers, base_fn)
 
     t0 = time.perf_counter()
     cached = {pid: matcher._compute_marginal_terms(pe) for pid, pe in items.items()}
     dt = time.perf_counter() - t0
-    print(f"\nCollected marginal terms for {len(items)} items in {dt:.1f}s ({1e3 * dt / len(items):.1f} ms/item)")
+    print(f"\nCollected marginal terms for {len(items)} hard items in {dt:.1f}s ({1e3 * dt / len(items):.1f} ms/item)")
 
-    for beta in (250.0, 350.0, 500.0, 700.0, 1000.0):
+    for beta in (120.0, 180.0, 250.0, 320.0, 400.0):
         raw_preds = {
             pid: matcher._prediction_from_terms(ba, terms, beta=beta, sigma_theta_floor=0.0, sigma_eps_floor=0.0)[0]
             for pid, (ba, terms) in cached.items()
         }
         sub_raw = {pid: p.row(pid) for pid, p in raw_preds.items()}
         res_raw = score(sub_raw, answers)
-        mean_dt = np.mean([res_raw[l]["mean_dtheta"] for l in ("easy", "medium", "hard")])
-        mean_de = np.mean([res_raw[l]["mean_deps"] for l in ("easy", "medium", "hard")])
+        nll = float(np.mean([
+            -np.log(max(raw_preds[pid].posterior[answers[pid]["cascade"]], 1e-12))
+            for pid in items
+        ]))
+        miss_maxp = [
+            max(raw_preds[pid].posterior.values())
+            for pid in items
+            if (
+                abs(raw_preds[pid].theta - answers[pid]["theta"]) > 0.021
+                or abs(raw_preds[pid].eps - answers[pid]["eps"]) > 1.0001
+                or abs(raw_preds[pid].w0w1 - answers[pid]["w0w1"]) >= 1e-6
+            )
+        ]
+        miss_str = f"n_miss={len(miss_maxp)} med_maxp={np.median(miss_maxp):.3f}" if miss_maxp else "n_miss=0"
         print(
-            f"\n[beta={beta:6.1f}] overall={res_raw['overall']:.4f} "
-            f"exact(e/m/h)={res_raw['easy']['exact']:.2f}/{res_raw['medium']['exact']:.2f}/{res_raw['hard']['exact']:.2f} "
-            f"near(e/m/h)={res_raw['easy']['near']:.2f}/{res_raw['medium']['near']:.2f}/{res_raw['hard']['near']:.2f} "
-            f"mean_err=({mean_dt:.4f} deg, {mean_de:.3f} eps)"
+            f"\n[beta={beta:5.1f}] hard near={res_raw['hard']['near']:.3f} exact={res_raw['hard']['exact']:.3f} "
+            f"NLL={nll:.4f} {miss_str} mean_err=({res_raw['hard']['mean_dtheta']:.4f} deg, {res_raw['hard']['mean_deps']:.3f} eps)"
         )
 
-        # Sweep sigma floors quickly on cached raw_preds
         best_cfg = None
-        for st in (0.0, 0.004, 0.006, 0.008, 0.010):
-            for se in (0.0, 0.15, 0.25, 0.35, 0.50):
+        for st in (0.003, 0.005, 0.007, 0.010):
+            for se in (0.10, 0.15, 0.25, 0.35):
                 adj = {}
                 ts_vals, es_vals = [], []
                 for pid, p in raw_preds.items():
@@ -110,21 +119,16 @@ def calibrate_params(n_per_cell=25, seed=1001):
                     es_vals.append(es)
                 r = score(adj, answers)
                 cov_h = r["hard"]["coverage_2sigma"]
-                cov_m = r["medium"]["coverage_2sigma"]
-                cov_e = r["easy"]["coverage_2sigma"]
-                cov_all = (cov_e + 2 * cov_m + 3 * cov_h) / 6.0
                 mean_ts = float(np.mean(ts_vals))
                 mean_es = float(np.mean(es_vals))
-                # Target ~0.95-0.98 overall and >= 0.93 on hard while keeping sigmas sharp
-                pen = abs(cov_all - 0.96) + 2.0 * max(0.0, 0.93 - cov_h) + 0.03 * (mean_ts / 0.01 + mean_es / 0.5)
-                cand = (pen, st, se, cov_e, cov_m, cov_h, cov_all, mean_ts, mean_es)
+                pen = abs(cov_h - 0.96) + 2.0 * max(0.0, 0.94 - cov_h) + 0.03 * (mean_ts / 0.01 + mean_es / 0.5)
+                cand = (pen, st, se, cov_h, mean_ts, mean_es)
                 if best_cfg is None or cand[0] < best_cfg[0]:
                     best_cfg = cand
-        _, st, se, ce, cm, ch_cov, call, mts, mes = best_cfg
+        _, st, se, ch_cov, mts, mes = best_cfg
         print(
             f"  best floors: theta_floor={st:.3f}, eps_floor={se:.2f} -> "
-            f"cov2s easy={ce:.3f} med={cm:.3f} hard={ch_cov:.3f} (wtd={call:.3f}), "
-            f"mean_sigma=({mts:.4f} deg, {mes:.3f} eps)"
+            f"cov2s hard={ch_cov:.3f}, mean_sigma=({mts:.4f} deg, {mes:.3f} eps)"
         )
 
 

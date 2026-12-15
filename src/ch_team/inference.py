@@ -1,12 +1,15 @@
 """C - inference, uncertainty, submission.  OWNER: C.  Nobody else edits this file.
 
-Physics-informed, axis-marginalized matcher over the 86 theory cascades:
-  1. Precompute clean canonical theory templates T(E, nu) for all 86 cascades.
+Physics-informed matcher over the 86 theory cascades with 5-axis search and discrete
+warm-broad marginalization:
+  1. Precompute 3 template banks directly from the measurement broadening model
+     (clean, medium warm-broad, hard warm-broad) on a canonical (E, nu) grid.
   2. Preprocess the observed map (clip >= 0, column-normalize, 1.5 meV Gaussian smooth)
      and evaluate candidate axis distortions alpha = (v_cnp, dv_per_nu, c_nl, de0, gamma_tip)
-     via fast vectorized bilinear resampling onto the canonical (E, nu) grid.
-  3. Coarse-to-fine search finds the top (alpha, cascade) modes, then marginalizes over a
-     local perturbation cloud around those modes to produce a calibrated 86-way posterior.
+     via vectorized bilinear resampling onto the canonical (E, nu) grid.
+  3. Coarse-to-fine search profiles over (alpha, warm_broad_level, cascade), then computes a
+     tempered profile-likelihood posterior smoothed across a local perturbation cloud around
+     the top modes and marginalized over the 3 warm-broad template banks.
   4. Tolerance-aware decoding picks (theta, eps, w0w1) maximizing near-hit box probability
      (|dtheta| <= 0.02 deg, |deps| <= 1, exact w0w1) with mode-centering slack, and emits
      calibrated 1-sigma widths.
@@ -24,13 +27,21 @@ from cascade_hunters._pseudoexp import Grid, make_pseudo, nuisance_off
 from .interfaces import AxisFit, NOMINAL_DV, Prediction
 
 
-# Calibrated on a dedicated synthetic calibration split (seed=1001, 300 items; never dev).
-DEFAULT_BETA = 500.0
+# Calibrated on dedicated hard synthetic calibration split (seed=1003, 240 hard items; capped <= 350 to avoid NLL runaway).
+DEFAULT_BETA = 250.0
 DEFAULT_PRIOR_WEIGHT = 0.005
 MODE_SLACK = 0.01
-SIGMA_THETA_FLOOR = 0.003
-SIGMA_EPS_FLOOR = 0.10
+SIGMA_THETA_FLOOR = 0.005
+SIGMA_EPS_FLOOR = 0.15
 SIGMA_W0W1_FLOOR = 0.01
+
+# Physics-derived warm-broadening levels from _pseudo_set.FAMILIES (0 = clean, 1 = medium, 2 = hard)
+WARM_BROAD_SPECS = (
+    # (name, prior_weight, params_override)
+    ("clean", 0.50, {}),
+    ("medium", 0.25, {"T_exp": 2.5, "V_mod": 1.25, "sigma_E": 1.0, "sigma_nu": 0.025, "r_cf": 0.15}),
+    ("hard", 0.25, {"T_exp": 5.0, "V_mod": 2.50, "sigma_E": 2.0, "sigma_nu": 0.050, "r_cf": 0.30}),
+)
 
 # Parameter box covering level 'hard' (x2 nominal * 1.3 jitter) with margin.
 ALPHA_BOUNDS = (
@@ -119,7 +130,7 @@ def tolerance_point_estimate(posterior_weights, index_rows, mode_slack=MODE_SLAC
 
 
 class CascadeMatcher:
-    """Fast physics-informed matcher with joint 5-axis search and posterior marginalization."""
+    """Physics-informed matcher with 5-axis search and 3-level warm-broad template bank."""
 
     def __init__(
         self,
@@ -142,30 +153,35 @@ class CascadeMatcher:
         self.nu_sq = (self.nu_grid ** 2).astype(np.float64)
 
         self.index = theory_index()
+        self.n_cas = len(self.index)
+        self.n_banks = len(WARM_BROAD_SPECS)
+        self.bank_log_priors = np.log(np.array([spec[1] for spec in WARM_BROAD_SPECS], dtype=float))
         self.names = [r["name"] for r in self.index]
         self.thetas = np.array([float(r["theta"]) for r in self.index])
         self.epsilons = np.array([float(r["eps"]) for r in self.index])
         self.w0w1s = np.array([float(r["w0w1"]) for r in self.index])
 
-        n_cas = len(self.index)
-        T = np.zeros((n_cas, self.n_E, self.n_nu), dtype=np.float32)
+        # Pre-render 3 warm-broadening banks x 86 cascades on the canonical (E_grid, nu_grid).
+        T = np.zeros((self.n_banks, self.n_cas, self.n_E, self.n_nu), dtype=np.float32)
         canon_grid = Grid(self.E_grid, NOMINAL_DV * self.nu_grid)
-        p_clean = nuisance_off()
         for k, r in enumerate(self.index):
-            pe = make_pseudo(
-                load_theory(r["name"]),
-                p_clean,
-                canon_grid,
-                max_nu_gap=0.151,
-                clip_gate=False,
-                noise=False,
-            )
-            T[k], _ = _preprocess_didv(pe["didv"], self.E_grid)
+            cas = load_theory(r["name"])
+            for b_idx, (_, _, overrides) in enumerate(WARM_BROAD_SPECS):
+                p_bank = nuisance_off()
+                p_bank.update(overrides)
+                pe = make_pseudo(
+                    cas,
+                    p_bank,
+                    canon_grid,
+                    max_nu_gap=0.151,
+                    clip_gate=False,
+                    noise=False,
+                )
+                T[b_idx, k], _ = _preprocess_didv(pe["didv"], self.E_grid)
 
-        self.T = T
-        self.T_flat = np.ascontiguousarray(T.reshape(n_cas, -1))
-        self.T_col_sum = T.sum(axis=1).astype(np.float64)
-        self.T_col_sumsq = (T ** 2).sum(axis=1).astype(np.float64)
+        self.T_flat = np.ascontiguousarray(T.reshape(self.n_banks * self.n_cas, -1))
+        self.T_col_sum = T.sum(axis=2).reshape(self.n_banks * self.n_cas, self.n_nu).astype(np.float64)
+        self.T_col_sumsq = (T ** 2).sum(axis=2).reshape(self.n_banks * self.n_cas, self.n_nu).astype(np.float64)
 
         vc_grid = np.linspace(-1.35, 1.35, 9)
         dv_grid = np.linspace(8.65, 10.35, 9)
@@ -192,16 +208,15 @@ class CascadeMatcher:
         h_pts = (halton.random(16) - 0.5) * 2.0 * step[None, :]
         self.marginal_deltas = np.vstack([np.array(deltas), h_pts])
 
-    def _nominal_axis_config(self, pe, gate):
+    def _nominal_axis_config(self, pe, gate, dv_rel_tol=None, vcnp_tol=None):
         """Return (center, bounds, scale, coarse_alphas, marginal_deltas, target_overlap, min_cols).
 
-        For Task 2 pseudo-experiments (no panel_meta), returns the exact default Task 2 config.
-        For real experiments (panel_meta.gate_to_filling present), scales gate parameters to the
-        panel's nominal V_g_cnp / V_per_nu (never reading twist_angle_deg) and adjusts overlap
-        thresholds for partial-range scans.
+        For Task 2 pseudo-experiments (no panel_meta, no tol overrides), returns the exact
+        default Task 2 config. For real experiments or pinned-axis runs, centers on
+        panel_meta.gate_to_filling (never twist_angle_deg) and enforces optional tolerances.
         """
         cal = (pe.get("panel_meta") or {}).get("gate_to_filling") or {}
-        if not cal:
+        if not cal and dv_rel_tol is None and vcnp_tol is None:
             return (
                 ALPHA_CENTER,
                 ALPHA_BOUNDS,
@@ -216,15 +231,20 @@ class CascadeMatcher:
         v_cnp0 = float(cal.get("V_g_cnp", cal.get("V_g_cnp_at_Vb0", 0.0)))
         scale_g = abs(dv0) / NOMINAL_DV
         center = np.array([v_cnp0, dv0, 0.0, 0.0, 0.0], dtype=float)
+
+        vc_half = float(vcnp_tol) if vcnp_tol is not None else 2.0 * scale_g
+        dv_half = abs(dv0) * float(dv_rel_tol) if dv_rel_tol is not None else abs(dv0) * 0.15
         bounds = (
-            (v_cnp0 - 2.0 * scale_g, v_cnp0 + 2.0 * scale_g),
-            (dv0 * 0.85, dv0 * 1.15),
+            (v_cnp0 - vc_half, v_cnp0 + vc_half),
+            (dv0 - dv_half, dv0 + dv_half),
             (-0.20 * scale_g, 0.20 * scale_g),
             (-3.0, 3.0),
             (-2.5, 2.5),
         )
-        alpha_scale = np.array([1.0 * scale_g, 0.6 * scale_g, 0.10 * scale_g, 1.0, 1.0], dtype=float)
-        mult = np.array([scale_g, scale_g, scale_g, 1.0, 1.0], dtype=float)
+        vc_mult = vc_half / 2.0
+        dv_mult = dv_half / (0.15 * NOMINAL_DV)
+        alpha_scale = np.array([max(vc_mult, 1e-3), max(0.6 * dv_mult, 1e-3), 0.10 * scale_g, 1.0, 1.0], dtype=float)
+        mult = np.array([vc_mult, dv_mult, scale_g, 1.0, 1.0], dtype=float)
         coarse = center[None, :] + (self.coarse_alphas - ALPHA_CENTER[None, :]) * mult[None, :]
         deltas = self.marginal_deltas * mult[None, :]
 
@@ -240,7 +260,7 @@ class CascadeMatcher:
         return -0.5 * float(np.sum(z * z))
 
     def _eval_alpha(self, X, bias, gate, alpha, min_cols=30, bias_weights=None):
-        """Return (corrs_86, n_valid_cols, valid_frac) for one axis vector alpha."""
+        """Return (corrs_(n_banks, n_cas), n_valid_cols, valid_frac) for one axis vector alpha."""
         v_cnp, dv, c_nl, de0, gamma = alpha
         nu = self.nu_grid
         Vg = v_cnp + nu * dv + c_nl * self.nu_sq
@@ -292,7 +312,8 @@ class CascadeMatcher:
             t_sum = self.T_col_sum[:, valid_Vg].sum(axis=1)
             t_sumsq = self.T_col_sumsq[:, valid_Vg].sum(axis=1)
             den = np.sqrt(np.maximum(t_sumsq - (t_sum ** 2) / N_pix, 1e-12))
-            return num / den, n_valid, n_valid / self.n_nu
+            corrs = (num / den).reshape(self.n_banks, self.n_cas)
+            return corrs, n_valid, n_valid / self.n_nu
 
         # General masked path for narrow-bias real experiments (e.g., oh2021 at +-40 mV).
         valid_V_cols = (V[:, valid_Vg] >= bias[0] - 1e-9) & (V[:, valid_Vg] <= bias[-1] + 1e-9)
@@ -313,7 +334,7 @@ class CascadeMatcher:
         T_sub = self.T_flat[:, flat_mask].astype(np.float64)
         T_sub -= T_sub.mean(axis=1, keepdims=True)
         t_norm = np.linalg.norm(T_sub, axis=1)
-        corrs = (T_sub @ w_vec) / np.maximum(t_norm, 1e-12)
+        corrs = ((T_sub @ w_vec) / np.maximum(t_norm, 1e-12)).reshape(self.n_banks, self.n_cas)
         return corrs, n_valid, n_valid / self.n_nu
 
     def _objective(self, X, bias, gate, alpha, bounds, center, scale, target_overlap, min_cols, bias_weights=None):
@@ -327,8 +348,8 @@ class CascadeMatcher:
         overlap_pen = 0.0 if valid_frac >= target_overlap else 0.5 * (target_overlap - valid_frac)
         return float(corrs.max()) + self.prior_weight * self._prior_logp(alpha, center, scale) - overlap_pen
 
-    def _compute_marginal_terms(self, pe, axes=None, bias_mask=None):
-        """Run Stages 1-3 to get (best_alpha, list of (log_prior, overlap_pen, corrs_86))."""
+    def _compute_marginal_terms(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+        """Run Stages 1-3 to get (best_alpha, list of (log_prior, overlap_pen, corrs_(n_banks, n_cas)))."""
         X, bias = _preprocess_didv(pe["didv"], pe["bias"])
         gate = np.asarray(pe["gate"], dtype=float)
         if gate[1] < gate[0]:
@@ -342,11 +363,12 @@ class CascadeMatcher:
                 bias_weights = bm
 
         center, bounds, scale, coarse_list, marginal_deltas, target_overlap, min_cols = (
-            self._nominal_axis_config(pe, gate)
+            self._nominal_axis_config(pe, gate, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)
         )
 
         if axes is not None:
             ax_vec = np.array([axes.v_cnp, axes.dv_per_nu, axes.c_nl, axes.de0, axes.gamma_tip], dtype=float)
+            ax_vec = np.array([np.clip(v, lo, hi) for v, (lo, hi) in zip(ax_vec, bounds)], dtype=float)
             coarse_list = np.vstack([ax_vec[None, :], coarse_list])
 
         scored = []
@@ -357,8 +379,8 @@ class CascadeMatcher:
             scored.append((obj, idx))
         scored.sort(reverse=True)
 
-        sep_vc = 0.30 * (scale[0] / ALPHA_SCALE[0])
-        sep_dv = 0.25 * (scale[1] / ALPHA_SCALE[1])
+        sep_vc = min(0.30, 0.30 * (scale[0] / ALPHA_SCALE[0]))
+        sep_dv = min(0.25, 0.25 * (scale[1] / ALPHA_SCALE[1]))
         starts = []
         for obj, idx in scored:
             a = coarse_list[idx]
@@ -410,9 +432,14 @@ class CascadeMatcher:
         se_floor = self.sigma_eps_floor if sigma_eps_floor is None else float(sigma_eps_floor)
 
         if not terms:
-            log_p = np.zeros(len(self.index), dtype=float)
+            log_p = np.zeros(self.n_cas, dtype=float)
         else:
-            log_mat = np.vstack([lp - beta * pen + beta * corrs for lp, pen, corrs in terms])
+            # Flatten across (perturbation_m, warm_broad_bank_b) -> shape (M * n_banks, n_cas)
+            log_rows = []
+            for lp, pen, corrs in terms:
+                # corrs has shape (n_banks, n_cas); bank_log_priors has shape (n_banks,)
+                log_rows.append(lp - beta * pen + self.bank_log_priors[:, None] + beta * corrs)
+            log_mat = np.vstack(log_rows)
             log_p = logsumexp(log_mat, axis=0)
 
         log_p -= logsumexp(log_p)
@@ -447,9 +474,11 @@ class CascadeMatcher:
         )
         return pred, axis_fit
 
-    def infer(self, pe, axes=None, bias_mask=None):
+    def infer(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
         """Full inference returning (Prediction, AxisFit)."""
-        best_alpha, terms = self._compute_marginal_terms(pe, axes=axes, bias_mask=bias_mask)
+        best_alpha, terms = self._compute_marginal_terms(
+            pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol
+        )
         return self._prediction_from_terms(best_alpha, terms)
 
 
@@ -458,13 +487,13 @@ def _get_matcher():
     return CascadeMatcher()
 
 
-def infer(pe, axes=None, bias_mask=None):
+def infer(pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
     """Run inference and return both (Prediction, AxisFit)."""
-    return _get_matcher().infer(pe, axes=axes, bias_mask=bias_mask)
+    return _get_matcher().infer(pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)
 
 
 def predict(pe) -> Prediction:
-    """axes -> warped correlation + axis marginalization -> tolerance-aware Prediction."""
+    """axes -> warped correlation + axis/broadening marginalization -> tolerance-aware Prediction."""
     pred, _ = _get_matcher().infer(pe)
     return pred
 

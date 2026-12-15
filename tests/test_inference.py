@@ -6,7 +6,7 @@ import pytest
 from cascade_hunters.io import theory_index, load_theory, load_experiment
 from cascade_hunters.forward import Grid, LEVELS, PROFILES, make_pseudo, params_for
 from ch_team.interfaces import Prediction
-from ch_team.inference import predict, tolerance_point_estimate, write_submission
+from ch_team.inference import infer, predict, tolerance_point_estimate, write_submission
 
 
 def test_tolerance_point_estimate_bridges_bimodal():
@@ -89,3 +89,26 @@ def test_predict_handles_narrow_real_experiment():
     assert len(pred.posterior) == 86
     assert sum(pred.posterior.values()) == pytest.approx(1.0, abs=1e-6)
     assert np.isfinite(pred.theta) and np.isfinite(pred.eps) and np.isfinite(pred.w0w1)
+
+
+def test_predict_handles_hard_warm_broad_th110():
+    idx = theory_index()
+    r = next(row for row in idx if row["name"] == "th1.10_xi10_eps10")
+    rng = np.random.default_rng(777)
+    params = params_for(PROFILES["warm-broad"], LEVELS["hard"], rng, jitter=(0.7, 1.3))
+    pe = make_pseudo(load_theory(r["name"]), params, Grid.like("wong2020-low"), rng, max_nu_gap=0.151)
+
+    pred = predict(pe)
+    assert abs(pred.theta - r["theta"]) <= 0.021
+    assert abs(pred.eps - r["eps"]) <= 1.0001
+    assert pred.w0w1 == pytest.approx(r["w0w1"])
+
+
+def test_infer_pinned_axes_respects_bounds_on_real_data():
+    exp = load_experiment("wong2020", "fig1c_low_res")
+    cal = exp["panel_meta"]["gate_to_filling"]
+    dv0, vc0 = cal["V_per_nu"], cal["V_g_cnp"]
+    pred, ax = infer(exp, dv_rel_tol=0.01, vcnp_tol=0.5)
+    assert isinstance(pred, Prediction)
+    assert abs(ax.dv_per_nu - dv0) <= 0.01 * dv0 + 1e-6
+    assert abs(ax.v_cnp - vc0) <= 0.5 + 1e-6

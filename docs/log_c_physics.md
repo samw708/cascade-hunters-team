@@ -126,3 +126,55 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - `zhang2026/fig1b` (`91×121`, authors `1.06°`): `theta = 1.00 ± 0.0030°` (`|dtheta| = 0.060°`, OUTSIDE `2σ`), `eps = 4 ± 0.100`, `w0w1 = 0.7`, `AxisFit: v_cnp=+0.985V (nom 0.834), dv=2.178V/nu (nom 2.225)`.
 - **Scientific takeaway for D (Task 3):** Allowing wide `±15%` `dv` freedom on real data lets IPT's known bias (narrower pinned windows, earlier resets) push `dv` upward as a "pressure-release valve" (`wong2020/fig1c_low_res` stretched `dv` from `9.48` to `10.902 V/ν`, hitting the `+15%` bound), while `wong2020` (`eps=4`) and `oh2021` (`eps=9`) land inconsistently without `qmc_bias()` weighting and tightened/known axis priors.
 
+---
+
+## 2026-12-15 — Entry 3: Physics-Derived 3-Level `warm-broad` Bank, Fresh-Seed Paired Validation vs. ML & Pinned Real STM
+
+### 1. Audit Fix & Architecture (`src/ch_team/inference.py`)
+- **What Claude's audit caught on v1 (`319399f`):** `CascadeMatcher` only rendered clean (`nuisance_off`) templates. Under combined `hard` `warm-broad` (`T_exp=5 K, V_mod=2.5 mV, sigma_E=2.0 meV, sigma_nu=0.05, r_cf=0.3`), `th1.10_xi10_eps10` and `th1.08_w0.9_xi10_eps10` shifted toward `th1.00_w0.7_xi10_eps10` / `th1.00_xi10_eps9` (`97/120` and `111/120` in Claude's `seed=3001` check), causing all 4 full disagreements on `pseudo/test`.
+- **Fix (physics-derived, zero per-cascade tuning):** Replaced the single `86`-template bank with a `3 × 86 = 258` template bank built directly from `_pseudo_set.FAMILIES`: `clean` (`0.50` prior), `medium warm-broad` (`0.25` prior), and `hard warm-broad` (`0.25` prior). Stages 1–2 profile over `(alpha, warm_broad_level, cascade)`; Stage 3 computes a tempered profile-likelihood posterior smoothed across local `alpha` perturbations and marginalized over the 3 `warm-broad` banks.
+- **Task 3 pinned-axis controls:** Added optional `dv_rel_tol` and `vcnp_tol` to `infer(...)` (default `None` for Task 2) so real-data analysis can compare free `±15%` axes against known experimental calibrations (`±1%` `dv`, `±0.5 V` `V_cnp`).
+
+### 2. Hard Calibration Sweep (`seed=1003`, 240 hard items across all 4 profiles)
+- **Command:** `./.venv/bin/python scripts/benchmark_c.py --calibrate`
+- **Baseline on cal split:** `0.721` hard near-hit (`miscalibrated 0.50`, `mixed 0.40`, `noisy-tip 1.00`, `warm-broad 0.98`).
+- **Physics v2 sweep (`81.0s`, `337.7 ms/item`):** `n_miss = 0` (`1.000` hard near-hit) at every `beta` tested:
+  - `beta=120`: `exact=0.946`, `NLL=0.1318`, `cov2s=1.000` (`mean_sigma=(0.0072 deg, 0.195 eps)`)
+  - `beta=180`: `exact=0.979`, `NLL=0.0757`, `cov2s=1.000` (`mean_sigma=(0.0053 deg, 0.132 eps)`)
+  - `beta=250`: `exact=0.979`, `NLL=0.0490`, `cov2s=1.000` (`mean_sigma=(0.0046 deg, 0.120 eps)`)
+  - `beta=320`: `exact=0.992`, `NLL=0.0356`, `cov2s=1.000` (`mean_sigma=(0.0040 deg, 0.106 eps)`)
+  - `beta=400`: `exact=0.996`, `NLL=0.0267`, `cov2s=1.000` (`mean_sigma=(0.0037 deg, 0.101 eps)`)
+- **Chosen constants (capped `<= 350` to avoid NLL runaway when `n_miss = 0`):** `DEFAULT_BETA = 250.0`, `SIGMA_THETA_FLOOR = 0.005`, `SIGMA_EPS_FLOOR = 0.15`.
+
+### 3. Fresh-Seed Targeted Check (`seed=3002`, 480 hard maps, disjoint from Claude's `3001`)
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py check480` (`47.6s` on 6 workers)
+- `th1.10_xi10_eps10`: **`120/120`** near (`30/30` on all 4 profiles)
+- `th1.08_w0.9_xi10_eps10`: **`120/120`** near (`30/30` on all 4 profiles)
+- `th1.00_w0.7_xi10_eps10`: **`120/120`** near
+- `th1.00_xi10_eps9`: **`120/120`** near
+
+### 4. Fresh-Seed Paired 1,200-Map Benchmark Across All 86 Cascades (`seed=7777`)
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py paired1200` (identical `400 easy / 400 medium / 400 hard` items passed to Baseline, Physics v2, and ML pilot `c/ml-posterior@f11c80e`):
+  - **Baseline (`3.7 ms/item`):** `overall = 0.816` (`easy 0.98`, `medium 0.92`, `hard 0.69`; `exact 0.85 / 0.73 / 0.57`).
+  - **Physics v2 (`96.5 ms/item` wall on 6 workers):** **`overall = 1.000`** (`0/1200` misses; `easy 1.000`, `medium 1.000`, `hard 1.000`; `exact = 1.00 / 1.00 / 0.99`; `|dtheta| = 0.000`, `|deps| = 0.00 / 0.00 / 0.01`; **`cover2s = 1.00 / 1.00 / 1.00`**; `NLL = 0.0270`; `mean_sigma = (0.0057 deg, 0.155 eps)`; `1.000` on all 12 `(level, profile)` cells).
+    - Paired diff `(Physics v2 − Baseline)`: **`+0.1837`** (`95% CI [+0.1576, +0.2096]`).
+  - **ML pilot (`1.7 ms/item`):** **`overall = 1.000`** (`0/1200` misses; `exact = 1.00 / 1.00 / 0.99`; `cover2s = 1.00 / 1.00 / 0.99`; `NLL = 0.0162`; `mean_sigma = (0.0051 deg, 0.252 eps)`).
+    - Paired diff `(Physics v2 − ML)`: **`+0.0000`** (`95% CI [+0.0000, +0.0000]`).
+
+### 5. Hidden Test Tie-Breaker (`submissions/c_physics_v2.csv` vs. `c_ml_pilot.csv`)
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py test` (`25.9s` on 6 workers)
+- **Near agreement:** **`240 / 240 (1.000)`** — all 4 prior disagreements (`pe_2523`, `pe_3664`, `pe_3766`, `pe_4008`) now agree with ML.
+- **Exact agreement:** **`238 / 240 (0.992)`** (only `pe_4407` `(1.00,10,0.9)` vs `(1.02,9,0.9)` and `pe_9037` `(1.02,8,0.7)` vs `(1.00,8,0.7)` differ by 1 step within tolerance).
+- **Task 2 recommendation:** Both methods tie `1200/1200` paired on fresh held-out ground truth and agree `240/240` near on test; Physics v2 requires zero committed weights, zero `torch` dependency, and uses no `clip_gate` shortcut.
+
+### 6. Real STM Pinned vs. Free Calibration & Smoke Checks
+- **Command:** `./.venv/bin/python scripts/validate_c_v2.py real`
+  - `wong2020/fig1c_low_res` (authors `1.06°`, `dv=9.48`, `vcnp=0.7`):
+    - Free (`dv ±15%`): `theta = 1.08 ± 0.0095°`, `eps = 4`, `w = 0.9`, `dv = 10.90` (hits `+15%` bound).
+    - Pinned (`dv ±1%, vcnp ±0.5 V`): **`theta = 1.06 ± 0.0122°`** (exact match to authors' `1.06°`, `0.694` on `th1.06_w0.7_xi10_eps4`), `eps = 4`, `w = 0.7`, `ax = (vcnp=+0.65, dv=9.48)`.
+  - `oh2021/fig1c` (authors `1.13°` > `1.10°` grid max, `0.4%` heterostrain, `0.25 K`, `dv=12.12`, `vcnp=3.5`):
+    - Free: `theta = 1.08 ± 0.0051°`, `eps = 8 ± 0.241`, `w = 0.7`, `dv = 12.81`, `vcnp = +5.12`.
+    - Pinned (`dv ±1%, vcnp ±0.5 V`): `theta = 1.08 ± 0.0050°`, `eps = 8 ± 0.157`, `w = 0.7`, `dv = 12.16`, `vcnp = +3.67`.
+- **Tests & `dev` smoke check:** `./.venv/bin/python -m pytest -q` → **`17 passed in 7.01s`**; `./.venv/bin/python scripts/make_submission.py --split dev` → **`1.000` near AND `1.00 / 1.00 / 1.00` exact (`60/60`, `|dtheta|=0.000`, `|deps|=0.00`, `cover2s=1.00`, 95% CI `1.000 - 1.000`)**.
+
+
