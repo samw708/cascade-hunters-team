@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+# data lives in the HF cache, never in git
+data/
+*.npz
+*.npy
+# submissions: keep the final CSVs, ignore scratch
+submissions/scratch_*.csv
+figures/
+.DS_Store
