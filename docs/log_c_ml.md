@@ -836,3 +836,49 @@ this logic; the single-edge test here was the wrong test and is recorded because
 **Failure modes.** (1) No STM map with an independent gating reference exists in the challenge
 data. (2) The QTM probe is momentum-selective, so its ν ≈ 4 feature need not be the
 band-insulator gap that STM sees; the comparison across instruments is weak in both directions.
+
+## 2026-12-15 — 24. Wong 2020 vs Oh 2021 ("Device A"): the same-gate picture fails at 3.6σ; reset comparison inconclusive
+
+**Decided.** For the organisers' Task 3 question "do two measurements of one device agree", report:
+the lever-arm ratio is inconsistent with one device on one gate at the reported twist angles
+(3.6σ); the cascade-feature comparison is inconclusive because the reset extractor finds too few
+resets on real maps. Nothing on B's branch was modified (read-only detached checkout of
+`origin/b/features` at `c21028b`, worktree clean after the run; B credited for the extractor).
+
+**Command.** `PYTHONPATH=$HOME/ch-b-features/src python scripts/real_wong_oh.py`
+
+**Metrics.** *θ² consistency.* Same gate ⇒ dv_Oh/dv_Wong = (θ_Oh/θ_Wong)² = (1.13/1.06)² = 1.136.
+
+| axis | dv Wong | dv Oh | ratio | vs 1.136 | implied angle at Oh's location (same gate) |
+|---|---|---|---|---|---|
+| A, data-derived | 9.400 ± 0.225 | 12.009 ± 0.230 | 1.278 ± 0.039 | **3.6σ** | 1.198 ± 0.018° (reported 1.13°) |
+| paper calibration | 9.48 | 12.12 | 1.278 | — | 1.199° |
+
+The ratio was already in the paper metadata; what the data add is that both lever arms are
+measured independently of the tick labels (entry 18, within 1 % of each) and agree with them, so
+the inconsistency is physical, not a calibration misreading. At least one of: same gate
+capacitance, Oh's reported angle, or plain θ² scaling must fail. Candidate: Oh reports 0.4 %
+heterostrain (Wong Fig. 1: none stated), which changes the moiré cell area and hence n_s; not
+quantified here. Conditions also differ: Wong ~6 K, Oh 0.25 K; Wong's tilt resolved (−0.142
+V/mV), Oh's not.
+
+*Cascade features* (B's `prepare_real` → `find_resets`, defaults; agree = within 0.2 ν; rule fixed
+before the run):
+
+| filling axis | Wong resets (ν) | Oh resets (ν) | agree |
+|---|---|---|---|
+| paper | 0.40, 1.67 | −2.99, −0.05, 2.22 | 0/2 |
+| A, data-derived | 0.33, 2.51 | −3.01, −0.07, 2.22, 1.88 | 0/2 |
+| A + deshear (Wong) | 0.44 | as above | 0/1 |
+
+4 pinned windows in each scan on every axis. Closest pair: Wong 2.51 vs Oh 2.22 (0.29 ν).
+
+**Reading.** Inconclusive, not "disagree": the extractor detects 1-4 resets per real map where the
+theory grid has ~7 clusters (B-8), and B's log marks `prepare_real` as "candidate, not yet
+validated". Zero-bias minima (entry-24 exploration, inline) align only at the CNP (Wong +0.07,
+Oh −0.03), and are confounded by temperature (Oh's 0.25 K superconducting / correlated gaps).
+
+**Failure modes.** (1) The θ² test assumes the reported angles apply at the scanned spots; local
+twist varies across a device. (2) Heterostrain is the obvious unmodelled term. (3) Reset
+extraction on real data is B's open problem, and a better extractor could change the feature
+verdict either way.
