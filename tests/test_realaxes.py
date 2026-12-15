@@ -51,3 +51,40 @@ def test_refuses_map_without_contrast():
     m["didv"] = m["didv"] * 0 + 1e-4
     m["didv"][np.abs(m["bias"]) > 3] = 1.0                     # gapped everywhere at zero bias
     assert fit_gate_axis(m).verdict == "refused"
+
+
+def toy_wide_gap(**kw):
+    """Gaps extended over |V_b| <= 12 mV so the tilt is measurable over many rows."""
+    bias = np.linspace(-75, 75, 151)
+    g = np.linspace(-50, 50, 401)
+    nu = (g - 1.0) / 9.5
+    D = np.ones((len(bias), len(g)))
+    zb = np.abs(bias) <= 3
+    wide = np.abs(bias) <= 12
+    for edge in (-4.0, 4.0):
+        D[np.ix_(wide, np.abs(nu - edge) < 0.12)] = 0.01
+    D[np.ix_(zb, np.abs(nu) < 0.15)] = 0.3
+    return dict(bias=bias, gate=g, didv=D)
+
+
+def test_tip_gating_recovers_known_shear_and_deshear_removes_it():
+    from ch_team.realaxes import fit_tip_gating, deshear
+    # deshear(m, k) moves a vertical feature at V_g = c to V_g = c - k V_b, i.e. applies kappa = -k
+    m = deshear(toy_wide_gap(), 0.12)
+    t = fit_tip_gating(m)
+    assert t.verdict == "supported" and abs(t.kappa - (-0.12)) < 0.02
+    t2 = fit_tip_gating(deshear(m, t.kappa))
+    assert abs(t2.kappa) < 0.02 and t2.verdict == "unresolved"
+
+
+def test_no_shear_is_unresolved_not_corrected():
+    from ch_team.realaxes import fit_tip_gating
+    t = fit_tip_gating(toy_wide_gap())
+    assert t.verdict == "unresolved" and abs(t.kappa) < 0.02
+
+
+def test_deshear_does_not_mutate_input():
+    from ch_team.realaxes import deshear
+    m = toy_wide_gap(); before = m["didv"].copy()
+    deshear(m, 0.1)
+    assert np.array_equal(m["didv"], before)

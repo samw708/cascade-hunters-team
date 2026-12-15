@@ -562,3 +562,66 @@ sentence in the write-up. (5) Half-width sigmas are a resolution scale, not cali
 **Task 3 use.** These lever arms can pin C's `dv_rel_tol` per panel instead of the ±15 % free
 range, which is exactly where C's search absorbed theory mismatch. That hand-off is D's and C's
 to make.
+
+## 2026-12-15 — 19. Tip gating measured from the data; effect on C's real-data fits
+
+**Decided.** Add `fit_tip_gating` and `deshear` to `realaxes.py` (additions only; the frozen
+`fit_gate_axis` from entry 18 is unchanged line for line). Report to C and D that C's gamma_tip
+sits at its bound on every real panel. Nothing is wired into C's or D's code.
+
+**Finding.** The nu = +-4 band-insulator gaps tilt against bias: features sit at
+V_g = c + kappa*V_b. This is tip-induced gating, a shear of the whole (V_b, V_g) map. Neither the
+organisers' generator nor C's 5-axis model contains it: their gamma_tip shifts energy in
+proportion to filling, which leaves a fixed-filling (vertical) line where it is and so cannot
+produce the tilt. The wong2020 panel metadata already notes that "tip-induced gating shifts features
+with bias".
+
+**Command.** `PYTHONPATH=src python -c "...fit_tip_gating..."` per panel (exploration, figures
+below); `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_payoff_c.py`;
+`pytest tests/test_realaxes.py` (8 tests; 3 new: recovers a known shear with the right sign and
+deshear removes it, no shear is "unresolved", deshear does not mutate its input).
+
+**Metrics.** Tilt per edge, least-squares slope of the gap-centre gate position over |V_b| <= 12 mV:
+
+| scan | nu = -4 [V/mV] | nu = +4 [V/mV] | kappa | verdict |
+|---|---|---|---|---|
+| wong2020 fig1c_low_res | −0.139 ± 0.008 | −0.145 ± 0.009 | −0.142 ± 0.006 | supported |
+| wong2020 fig1c_high_res (same device, 2nd scan) | −0.071 ± 0.014 | out of range | — | (gate axis refused) |
+| wong2020 fig3a (device B) | −0.110 ± 0.008 | −0.092 ± 0.013 | −0.105 ± 0.007 | supported |
+| oh2021 fig1c | −0.008 ± 0.007 | −0.028 ± 0.004 | −0.022 ± 0.004 | unresolved |
+| choi2021natphys fig4a | −0.011 | −0.006 | −0.009 ± 0.001 | unresolved |
+
+The same device's second scan replicates the sign at half the size: tip gating depends on the tip
+state and setpoint, so it has to be measured per scan. *Closure test* (deshear by the measured
+kappa, re-measure): wong2020 −0.142 → −0.021; oh2021 −0.022 → −0.050. The estimator therefore has a
+systematic floor of ~0.03 V/mV, and tilts below 2 x 0.03 are "unresolved" and never corrected
+(`KAPPA_FLOOR`, set from these dev panels).
+
+*C's real-data fit, three arms* (C's pinned mode, dv_rel_tol 0.01, vcnp_tol 0.5; authors' angle
+read only after the fit):
+
+| panel (authors) | arm | theta (Δ) | eps | w | gamma_tip | max_p |
+|---|---|---|---|---|---|---|
+| wong2020 fig1c_low_res (1.06) | paper-pinned | 1.06 (+0.00) | 4 | 0.7 | −2.49 | 0.69 |
+| | A-pinned | 1.06 (+0.00) | 4 | 0.7 | −2.49 | 0.62 |
+| | A-pinned + deshear | 1.04 (−0.02) | 4 | 0.8 | **+0.26** | **0.90** |
+| oh2021 fig1c (1.13) | paper / A-pinned | 1.08 (−0.05) | 8 | 0.7 | −2.48 | 1.00 |
+| choi2021natphys fig4a (1.06) | paper / A-pinned | 1.06 (+0.00) | 9 | 0.7 | −2.49 / −2.47 | 0.90 / 0.83 |
+| wong2020 fig3a (1.05) | paper-pinned | 1.08 (+0.03) | 10 | 0.7 | −2.49 | 0.91 |
+| | A-pinned | **1.06 (+0.01)** | 9 | 0.7 | −2.49 | 0.88 |
+| | A-pinned + deshear | 1.06 (+0.01) | 9 | 0.7 | −2.49 | 0.84 |
+
+**Reading.** (1) C's gamma_tip is at its ±2.5 bound in every run but one: 11 of 12 runs, on all
+four panels, under any axes. A parameter at its bound is a misspecification flag, not a
+measurement; for Task 3 it should be reported as such. (2) Deshearing wong2020 fig1c moves gamma
+off the bound (+0.26) and raises max_p 0.69 → 0.90, so on that scan part of what gamma absorbed
+was the tilt. On fig3a deshearing changes nothing, so the tilt is not the whole story; the IPT
+bias D measured (D-021 on D's branch: narrower windows, earlier resets) is the obvious other
+candidate. (3) A's axes move theta toward the authors' angle on 1 of 4 panels (fig3a, +0.03 →
++0.01) and change nothing on the other three. That is modest and n = 4.
+
+**Failure modes.** (1) The authors' angle is itself a measurement (±0.01-0.02°), and theta moves
+in grid steps of 0.02, so single-step differences are within tolerance and do not rank arms.
+(2) KAPPA_FLOOR and the gap-tracking window were set on the same panels they are reported on.
+(3) Deshear holds the edge column outside the scan; that touches only |V_b| x kappa ≲ 1.7 V at
+the gate ends. (4) C's code is as of `d6e6046`.

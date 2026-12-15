@@ -35,6 +35,7 @@ DEEP = 0.25           # a band-insulator dip suppresses zero-bias conductance be
 CNP_MAX = 0.5         # charge neutrality: suppressed, but a semimetal, so shallower than a gap
 MIN_SPAN = 0.5        # the nu = +-4 pair must span this share of the gate range
 MIN_CONTRAST = 2.0    # median ratio must exceed MIN_CONTRAST * DEEP, or dips are not dips
+KAPPA_FLOOR = 0.03    # V/mV: tip-gating estimator's systematic floor, from the deshear closure test
 
 
 @dataclass
@@ -136,3 +137,95 @@ def fit_gate_axis(pe) -> GateAxis:
     reason = (f"edge half-widths {wm:.2f}/{wp:.2f} V ({max(wm, wp) / dv:.2f} nu), "
               f"CNP dip {sig['cnp_offset_nu']:+.2f} nu from the midpoint")
     return GateAxis(vm, vp, float(dv), float(v_cnp), vc, sig, verdict, reason)
+
+
+# ----------------------------------------------------------------------------- tip gating
+@dataclass
+class TipGating:
+    kappa: Optional[float]             # gate shift per bias [V per mV]: features sit at V_g = c + kappa*V_b
+    sigma: Optional[float]
+    per_edge: dict = field(default_factory=dict)   # edge -> (slope, standard error, rows used)
+    verdict: str = "refused"
+    reason: str = ""
+
+
+def _edge_slope(D, bias, gate, v_edge, half, bias_lim=12.0, deep=0.3):
+    """Least-squares slope of the gap-centre gate position against bias, near one edge."""
+    win = np.abs(gate - v_edge) < half
+    rows = [(b, gate[win][np.argmin(D[i, win])], D[i, win].min())
+            for i, b in enumerate(bias) if abs(b) <= bias_lim]
+    b, vg, dep = map(np.array, zip(*rows))
+    ok = dep < deep
+    if ok.sum() < 6:
+        return None
+    s, c = np.polyfit(b[ok], vg[ok], 1)
+    res = vg[ok] - (c + s * b[ok])
+    se = np.sqrt(np.sum(res ** 2) / (ok.sum() - 2) / np.sum((b[ok] - b[ok].mean()) ** 2))
+    return float(s), max(float(se), 1e-6), int(ok.sum())     # floor: a perfect line has se = 0
+
+
+def fit_tip_gating(pe, axis: GateAxis = None) -> TipGating:
+    """Tip-induced gating, read off the tilt of the nu = +-4 band-insulator gaps against bias.
+
+    The tip acts as a second gate, so the effective gate is V_g + kappa*V_b and every
+    fixed-filling feature becomes a tilted line in the (V_b, V_g) map. This is a shear of the whole
+    map. The organisers' generator does not contain it: its gamma_tip term shifts energy in
+    proportion to filling, which leaves a vertical (fixed-filling) line where it is, so it cannot
+    represent the tilt and any template fit has to absorb it elsewhere.
+
+    Both edges are measured independently; kappa is their inverse-variance mean. Verdicts:
+    "unresolved" if |kappa| < 2 * KAPPA_FLOOR (the closure test - deshear, then re-measure -
+    leaves residuals up to ~0.03 V/mV, so smaller tilts are not distinguishable from zero and must
+    not be corrected); otherwise "supported" if the two edges agree within 3 combined standard
+    errors, "provisional" if they do not or only one edge is usable.
+    """
+    axis = axis or fit_gate_axis(pe)
+    if axis.dv_per_nu is None:
+        return TipGating(None, None, verdict="refused", reason="no gate axis: " + axis.reason)
+    gate = np.asarray(pe["gate"], float); didv = np.asarray(pe["didv"], float)
+    bias = np.asarray(pe["bias"], float)
+    if gate[1] < gate[0]:
+        gate, didv = gate[::-1], didv[:, ::-1]
+    from scipy.ndimage import gaussian_filter
+    D = np.clip(didv, 0, None)
+    D = gaussian_filter(D / (D[np.abs(bias) <= REF_MEV].mean(0, keepdims=True) + 1e-12), (1, 1))
+    half = 0.6 * axis.dv_per_nu
+    edges = {}
+    for name, v in (("nu-4", axis.v_minus4), ("nu+4", axis.v_plus4)):
+        r = _edge_slope(D, bias, gate, v, half)
+        if r is not None:
+            edges[name] = r
+    if not edges:
+        return TipGating(None, None, verdict="refused", reason="no edge has 6 rows with a resolved gap")
+    s = np.array([e[0] for e in edges.values()]); se = np.array([e[1] for e in edges.values()])
+    w = 1 / se ** 2
+    kappa, sig = float(np.sum(w * s) / np.sum(w)), float(1 / np.sqrt(np.sum(w)))
+    if abs(kappa) < 2 * KAPPA_FLOOR:
+        return TipGating(kappa, sig, edges, "unresolved",
+                         f"|kappa| below 2 x {KAPPA_FLOOR} V/mV floor; do not deshear")
+    if len(edges) == 1:
+        return TipGating(kappa, sig, edges, "provisional", "one edge only")
+    z = abs(s[0] - s[1]) / np.hypot(se[0], se[1])
+    verdict = "supported" if z < 3 else "provisional"
+    return TipGating(kappa, sig, edges, verdict, f"edges agree to {z:.1f} combined s.e.")
+
+
+def deshear(pe, kappa):
+    """Undo tip gating: resample so every fixed-filling feature is vertical again.
+
+    Output column j at bias V_b holds the input at gate V_g[j] + kappa*V_b (linear interpolation;
+    NaN-free: outside the scan the edge column is held). Returns a new pe; the input is untouched.
+    """
+    gate = np.asarray(pe["gate"], float); didv = np.asarray(pe["didv"], float)
+    bias = np.asarray(pe["bias"], float)
+    flip = gate[1] < gate[0]
+    if flip:
+        gate, didv = gate[::-1], didv[:, ::-1]
+    out = np.empty_like(didv)
+    for i, b in enumerate(bias):
+        out[i] = np.interp(gate + kappa * b, gate, didv[i])
+    if flip:
+        gate, out = gate[::-1], out[:, ::-1]
+    new = dict(pe)
+    new["gate"], new["didv"] = gate, out
+    return new
