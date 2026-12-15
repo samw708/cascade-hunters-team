@@ -293,34 +293,40 @@ def correct_eps(eps_fit, bias):
 EPS_TOL, THETA_TOL = 1.0, 0.02    # the organisers' near-hit tolerances: the scored quantities
 
 
-def verdicts(pred, bias, theta_check=None):
+def verdicts(pred, bias, theta_check=None, sigmas_trusted=False):
     """studio-kit-spectro verdict per parameter. Thresholds are the scored near-hit tolerances.
 
     eps   : refused/biased if the QMC bias is censored or |eps_bias| >= 1; else refused/imprecise
-            if eps_sigma > 1; else provisional (single-point calibration, never 'supported').
-    theta : refused/imprecise if theta_sigma > 0.02; supported if the post-fit check against the
-            authors' angle is within 0.02; else provisional.
+            if a *trusted* eps_sigma > 1; else provisional (single-point calibration).
+    theta : refused/imprecise if a *trusted* theta_sigma > 0.02; supported if the post-fit check
+            against the authors' angle is within 0.02; else provisional.
     w0w1  : provisional - there is no QMC reference at another w0/w1 to test its bias.
+
+    sigmas_trusted=False (the default, and always for real data, D-022): C's sigmas come from
+    synthetic-only floors with no solver-bias term, so they are ignored - never used to call a
+    real-data fit precise, imprecise or supported.
     """
+    note = "" if sigmas_trusted else " (C's sigmas ignored: uncalibrated on real data, D-022)"
     out = {}
     if bias.get("censored") or (bias.get("eps_bias") is not None and abs(bias["eps_bias"]) >= EPS_TOL):
         out["eps"] = dict(verdict="refused", kind="biased",
                           why="IPT pinned windows disagree with CT-QMC beyond the eps tolerance")
     elif pred is None:
         out["eps"] = dict(verdict="pending", kind=None, why="no prediction yet (C.predict)")
-    elif pred.eps_sigma is not None and pred.eps_sigma > EPS_TOL:
+    elif sigmas_trusted and pred.eps_sigma is not None and pred.eps_sigma > EPS_TOL:
         out["eps"] = dict(verdict="refused", kind="imprecise", why="eps_sigma > 1")
     else:
-        out["eps"] = dict(verdict="provisional", kind=None, why=SINGLE_POINT_NOTE)
+        out["eps"] = dict(verdict="provisional", kind=None, why=SINGLE_POINT_NOTE + note)
 
     if pred is None:
         out["theta"] = dict(verdict="pending", kind=None, why="no prediction yet (C.predict)")
-    elif pred.theta_sigma is not None and pred.theta_sigma > THETA_TOL:
+    elif sigmas_trusted and pred.theta_sigma is not None and pred.theta_sigma > THETA_TOL:
         out["theta"] = dict(verdict="refused", kind="imprecise", why="theta_sigma > 0.02 deg")
     elif theta_check is not None and theta_check.get("within_tol"):
-        out["theta"] = dict(verdict="supported", kind=None, why="matches authors' angle post-fit")
+        out["theta"] = dict(verdict="supported", kind=None,
+                            why="matches authors' angle post-fit" + note)
     else:
-        out["theta"] = dict(verdict="provisional", kind=None, why="no independent confirmation")
+        out["theta"] = dict(verdict="provisional", kind=None, why="no independent confirmation" + note)
 
     out["w0w1"] = (dict(verdict="pending", kind=None, why="no prediction yet (C.predict)")
                    if pred is None else
@@ -329,6 +335,22 @@ def verdicts(pred, bias, theta_check=None):
 
 
 # ----------------------------------------------------------------------------- real-data fits
+# Panels C's inference has been run on (origin/c/inference d6e6046). Others are opt-in via key=.
+VALIDATED_PANELS = {
+    "wong2020": ("fig1c_low_res", "fig1c_high_res"),
+    "oh2021": ("fig1c",),
+    "choi2021natphys": ("fig4a",),
+    "zhang2026": ("fig1b",),
+}
+UNVALIDATED_PANELS = {
+    "wong2020": ("fig3a", "fig3b"),    # Device B, 0.2 % heterostrain
+    "oh2021": ("fig1d",),
+}
+# Pinned axes: centred on the authors' gate calibration (panel_meta.gate_to_filling), never on
+# twist_angle_deg. Wong's calibration was read off figure ticks (~ +-0.5 V), so pinned is not truth.
+PIN = dict(dv_rel_tol=0.01, vcnp_tol=0.5)
+
+
 def strip_twist(meta):
     """Deep copy of meta with every twist_angle_deg removed - what the fit is allowed to see."""
     if isinstance(meta, dict):
@@ -338,45 +360,78 @@ def strip_twist(meta):
     return copy.deepcopy(meta)
 
 
-def _stm_panels(name):
-    """Panels that hold a dI/dV(bias, gate) map."""
-    out = []
-    for p in ch.list_experiments()[name]:
-        e = ch.load_experiment(name, p)
-        if all(k in e for k in ("bias", "gate", "didv")):
-            out.append(p)
+def build_pe(name, panel, e=None):
+    """Real panel -> pe dict for C. Calibration goes under pe['panel_meta'] (what C's infer reads;
+    without it C silently assumes 9.5 V/nu, D-022) and pe['meta']; twist angle stripped from both."""
+    e = ch.load_experiment(name, panel) if e is None else e
+    pe = {k: np.asarray(e[k], float) for k in ("bias", "gate", "didv", "current") if k in e}
+    pe["panel_meta"] = strip_twist(e["panel_meta"])
+    pe["meta"] = strip_twist(dict(e["panel_meta"], dataset=name, panel=panel))
+    assert "twist_angle_deg" not in str(pe), "twist angle leaked into the fit input"
+    return pe
+
+
+def _pack(pred, axes):
+    if pred is None:
+        return None
+    out = dict(theta=pred.theta, eps=pred.eps, w0w1=pred.w0w1, cascade=pred.cascade,
+               sigmas_uncalibrated=dict(theta=pred.theta_sigma, eps=pred.eps_sigma, w0w1=pred.w0w1_sigma))
+    if axes is not None:
+        out["axes"] = {k: getattr(axes, k) for k in ("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip")}
     return out
 
 
-def _fit_panel(name, panel, bias_info):
-    from . import inference
-    e = ch.load_experiment(name, panel)
-    pe = {k: np.asarray(e[k], float) for k in ("bias", "gate", "didv", "current") if k in e}
-    pe["meta"] = strip_twist(dict(e["panel_meta"], dataset=name, panel=panel))
-    assert "twist_angle_deg" not in str(pe["meta"]), "twist angle leaked into the fit input"
-
+def _run_backend(pe, backend):
+    """Free and pinned fits. Uses backend.infer when present, else backend.predict (free only)."""
+    fits, preds, status = {}, {}, "fitted"
     try:
-        pred, status = inference.predict(pe), "fitted"
-    except NotImplementedError as err:      # C's predict lands on day 2
-        pred, status = None, f"pending: {err}"
+        if hasattr(backend, "infer"):
+            for mode, kw in (("free", {}), ("pinned", PIN)):
+                pred, axes = backend.infer(pe, **kw)
+                preds[mode], fits[mode] = pred, _pack(pred, axes)
+        else:
+            pred = backend.predict(pe)
+            preds["free"], fits["free"] = pred, _pack(pred, None)
+            fits["pinned"] = None
+            status = "fitted (free only: backend has no infer())"
+    except NotImplementedError as err:      # C's predict not merged on this branch yet
+        return {"free": None, "pinned": None}, {}, f"pending: {err}"
+    return fits, preds, status
+
+
+def _fit_panel(name, panel, bias_info, backend):
+    pe = build_pe(name, panel)
+    fits, preds, status = _run_backend(pe, backend)
+    primary = "pinned" if preds.get("pinned") is not None else "free"
+    pred = preds.get(primary)
 
     # --- only after the fit: read the authors' angle as an independent check
-    reported = e["panel_meta"].get("twist_angle_deg")
+    reported = ch.load_experiment(name, panel)["panel_meta"].get("twist_angle_deg")
     check = None
     if pred is not None and isinstance(reported, (int, float)):
         check = dict(reported=reported, fitted=pred.theta, delta=pred.theta - reported,
                      within_tol=abs(pred.theta - reported) <= THETA_TOL + 1e-3)
-    return dict(status=status, prediction=pred,
+    axis_sensitive = None
+    if preds.get("free") is not None and preds.get("pinned") is not None:
+        f, q = preds["free"], preds["pinned"]
+        axis_sensitive = not (abs(f.theta - q.theta) <= THETA_TOL + 1e-3 and abs(f.eps - q.eps) <= EPS_TOL
+                              and abs(f.w0w1 - q.w0w1) < 1e-6)
+    return dict(status=status, validated=panel in VALIDATED_PANELS.get(name, ()),
+                label="validated" if panel in VALIDATED_PANELS.get(name, ()) else "unvalidated",
+                fits=fits, primary=primary, prediction=pred, axis_sensitive=axis_sensitive,
                 eps_corrected=correct_eps(pred.eps if pred else None, bias_info),
-                theta_check=check, verdicts=verdicts(pred, bias_info, check))
+                theta_check=check, sigmas_trusted=False,
+                verdicts=verdicts(pred, bias_info, check, sigmas_trusted=False))
 
 
-def fit_experiment(name, key=None, bias=None):
+def fit_experiment(name, key=None, bias=None, backend=None):
     """Blind fit of one real dataset.
 
     Returns dict(dataset, status, panels={panel: result}, caveats). Refused datasets return
-    status='refused' with the reason and are never pushed through the STM pipeline. `key`
-    selects one panel; default is every panel holding a dI/dV(bias, gate) map.
+    status='refused' with the reason and are never pushed through the STM pipeline. Default panels
+    are VALIDATED_PANELS[name]; `key` selects any one panel (unvalidated ones are labelled so).
+    Each panel reports a free-axis and a pinned-axis fit (PIN); the pinned one is primary (D-022).
+    `backend` defaults to ch_team.inference; tests and integration checks can pass another module.
     """
     if name in REFUSED:
         return dict(dataset=name, status="refused",
@@ -384,34 +439,36 @@ def fit_experiment(name, key=None, bias=None):
                                  why=REFUSED[name]), panels={})
     if name not in FITTED:
         raise ValueError(f"unknown dataset {name!r}; expected one of {FITTED + tuple(REFUSED)}")
+    if backend is None:
+        from . import inference as backend
     bias = qmc_bias() if bias is None else bias
-    panels = [key] if key is not None else _stm_panels(name)
-    res = {p: _fit_panel(name, p, bias) for p in panels}
+    panels = [key] if key is not None else list(VALIDATED_PANELS[name])
+    res = {p: _fit_panel(name, p, bias, backend) for p in panels}
     return dict(dataset=name, status="fitted" if all(r["prediction"] for r in res.values())
                 else "pending", panels=res, caveats=CAVEATS["all"] + CAVEATS[name],
                 qmc_scope=SINGLE_POINT_NOTE)
 
 
-def consistency_check(bias=None):
-    """Wong 2020 Fig. 1c vs Oh 2021 Fig. 1c,d: do the fits land in the same tolerance box?
+def consistency_check(bias=None, backend=None):
+    """Wong 2020 Fig. 1c vs Oh 2021 Fig. 1c (pinned-axis fits): same tolerance box?
 
     Honest framing: the dataset metadata does NOT confirm they are one device (reported 1.06 vs
     1.13 deg, Oh with 0.4 % strain), so a disagreement is a finding, not necessarily a bug.
     """
     bias = qmc_bias() if bias is None else bias
-    a = fit_experiment("wong2020", "fig1c_high_res", bias)["panels"]["fig1c_high_res"]
+    b = fit_experiment("oh2021", "fig1c", bias, backend)["panels"]["fig1c"]
     pairs = {}
-    for p in ("fig1c", "fig1d"):
-        b = fit_experiment("oh2021", p, bias)["panels"][p]
+    for wp in VALIDATED_PANELS["wong2020"]:
+        a = fit_experiment("wong2020", wp, bias, backend)["panels"][wp]
         pa, pb = a["prediction"], b["prediction"]
+        tag = f"wong2020/{wp} vs oh2021/fig1c"
         if pa is None or pb is None:
-            pairs[f"wong2020/fig1c_high_res vs oh2021/{p}"] = dict(status="pending")
+            pairs[tag] = dict(status="pending")
             continue
         same = (abs(pa.theta - pb.theta) <= THETA_TOL + 1e-3 and abs(pa.eps - pb.eps) <= EPS_TOL
                 and abs(pa.w0w1 - pb.w0w1) < 1e-6)
-        pairs[f"wong2020/fig1c_high_res vs oh2021/{p}"] = dict(
-            status="consistent" if same else "inconsistent",
-            d_theta=pa.theta - pb.theta, d_eps=pa.eps - pb.eps, d_w0w1=pa.w0w1 - pb.w0w1)
+        pairs[tag] = dict(status="consistent" if same else "inconsistent", basis=a["primary"],
+                          d_theta=pa.theta - pb.theta, d_eps=pa.eps - pb.eps, d_w0w1=pa.w0w1 - pb.w0w1)
     return dict(pairs=pairs, device_a=DEVICE_A,
                 metadata_note='both papers say "Device A", but the metadata differ: 1.06 vs 1.13 deg, '
                 "9.48 vs 12.12 V per nu, ~6 K vs 0.25 K, no strain stated vs 0.4 % heterostrain. "

@@ -40,8 +40,18 @@ def test_different_observables_are_refused(name):
 def test_censored_bias_refuses_eps_as_biased():
     v = rd.verdicts(Prediction(1.06, 6.0, 0.8), {"censored": True, "eps_bias": None})
     assert v["eps"]["verdict"] == "refused" and v["eps"]["kind"] == "biased"
-    v = rd.verdicts(Prediction(1.06, 6.0, 0.8, eps_sigma=2.0), {"censored": False, "eps_bias": 0.2})
+    v = rd.verdicts(Prediction(1.06, 6.0, 0.8, eps_sigma=2.0), {"censored": False, "eps_bias": 0.2},
+                    sigmas_trusted=True)
     assert v["eps"]["kind"] == "imprecise"
+
+
+def test_real_data_sigmas_are_ignored_by_default():
+    """C's real-data sigmas are uncalibrated (D-022): neither a huge nor a tiny sigma may decide a verdict."""
+    unbiased = {"censored": False, "eps_bias": 0.2}
+    v = rd.verdicts(Prediction(1.06, 6.0, 0.8, theta_sigma=0.5, eps_sigma=2.0), unbiased)
+    assert v["eps"]["verdict"] == "provisional" and v["theta"]["verdict"] == "provisional"
+    v = rd.verdicts(Prediction(1.06, 6.0, 0.8, theta_sigma=1e-4), unbiased)       # tiny sigma
+    assert v["theta"]["verdict"] == "provisional"                                  # not "supported"
 
 
 def test_qmc_bias_reproduces_the_organisers_claim():
@@ -51,3 +61,53 @@ def test_qmc_bias_reproduces_the_organisers_claim():
         assert b["delta_width"][k] < 0 and b["delta_reset"][k] < 0
         assert abs(b["delta_width"][k]) > 5 * abs(b["qmc_side_gap_width"][k])
     assert "single-point" in b["scope"] and len(b["not_comparable"]) == 9
+
+
+# ----------------------------------------------------------------------------- D-022 contract
+class _FakeBackend:
+    """Stands in for C's inference: records every pe it receives and every infer() kwarg."""
+    def __init__(self):
+        self.calls = []
+
+    def infer(self, pe, **kw):
+        from ch_team.interfaces import AxisFit
+        self.calls.append((pe, kw))
+        dv = pe["panel_meta"]["gate_to_filling"]["V_per_nu"]
+        theta = 1.06 if kw else 1.10                       # pinned vs free differ by 2 tolerance steps
+        return Prediction(theta, 6.0, 0.8, theta_sigma=1e-4, eps_sigma=0.1), AxisFit(dv_per_nu=dv)
+
+
+def test_pe_forwards_stripped_panel_meta():
+    pe = rd.build_pe("choi2021natphys", "fig4a")
+    assert pe["panel_meta"]["gate_to_filling"]["V_per_nu"] == pytest.approx(1.29, abs=0.01)
+    assert "twist_angle_deg" not in str(pe)
+    assert {"bias", "gate", "didv", "panel_meta", "meta"} <= set(pe)
+
+
+def test_default_panels_are_the_validated_ones():
+    fake = _FakeBackend()
+    out = rd.fit_experiment("wong2020", bias={"censored": True, "eps_bias": None}, backend=fake)
+    assert list(out["panels"]) == ["fig1c_low_res", "fig1c_high_res"]
+    assert all(r["label"] == "validated" for r in out["panels"].values())
+    one = rd.fit_experiment("wong2020", key="fig3a", bias={"censored": True}, backend=fake)
+    assert one["panels"]["fig3a"]["label"] == "unvalidated"
+
+
+def test_free_and_pinned_fits_are_both_reported():
+    fake = _FakeBackend()
+    r = rd.fit_experiment("oh2021", bias={"censored": True}, backend=fake)["panels"]["fig1c"]
+    assert set(r["fits"]) == {"free", "pinned"} and r["primary"] == "pinned"
+    assert r["fits"]["free"]["theta"] == 1.10 and r["fits"]["pinned"]["theta"] == 1.06
+    assert r["fits"]["pinned"]["axes"]["dv_per_nu"] == pytest.approx(12.12)
+    assert r["axis_sensitive"] is True and r["sigmas_trusted"] is False
+    assert [kw for _, kw in fake.calls] == [{}, rd.PIN]
+    assert all("twist_angle_deg" not in str(pe) for pe, _ in fake.calls)
+    assert r["verdicts"]["eps"]["kind"] == "biased"
+
+
+def test_predict_only_backend_degrades_to_free_fit():
+    class PredictOnly:
+        def predict(self, pe):
+            return Prediction(1.06, 6.0, 0.8)
+    r = rd.fit_experiment("zhang2026", bias={"censored": True}, backend=PredictOnly())["panels"]["fig1b"]
+    assert r["fits"]["pinned"] is None and r["primary"] == "free" and r["prediction"].theta == 1.06

@@ -15,8 +15,8 @@ Only C reports dev-set scores (D-010), so there are none here.
 
 ```bash
 ./scripts/setup.sh                              # Python 3.12 venv + dataset (~300 MB)
-./.venv/bin/python -m pytest -q                 # expect: 18 passed
-python3 scripts/decisions_gate.py               # expect: decisions gate: ok (21 entries)
+./.venv/bin/python -m pytest -q                 # expect: 23 passed
+python3 scripts/decisions_gate.py               # expect: decisions gate: ok (22 entries)
 ```
 
 ```python
@@ -25,7 +25,7 @@ from ch_team.realdata import qmc_bias, fit_experiment, consistency_check
 b = qmc_bias()                         # IPT vs CT-QMC cascade_plot_2, takes ~2 s
 b["delta_width"], b["delta_reset"]     # IPT minus QMC, per window
 b["censored"], b["scope"]              # True; single-point calibration note
-fit_experiment("wong2020", bias=b)     # blind fit; "pending" until C's predict() lands
+fit_experiment("wong2020", bias=b)     # free + pinned fits; "pending" until C's code is merged
 fit_experiment("hu2025")               # status "refused": different observable
 consistency_check(b)["metadata_note"]  # Device A mismatch
 ```
@@ -197,7 +197,66 @@ Commit `ca77cfa` added the first version of this log.
 
 ---
 
-## 4. Decision trail
+## 4. C handoff and D-022 (commit after `c71452f`)
+
+C pushed `origin/c/inference` (`d6e6046`) with `infer(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)`.
+We read it without switching branches (`git fetch`, `git show`, `git archive` into `/tmp/c-src`).
+
+### What we found
+C's code reads the gate calibration only from `pe["panel_meta"]`. Our `pe` had it under `pe["meta"]`,
+so C quietly fell back to the pseudo-experiment axis (9.5 V/ν). On choi2021, whose real lever arm is
+1.29 V/ν:
+
+| `pe` passed to C's `infer()` | θ | ε | w0/w1 | fitted V/ν |
+|---|---|---|---|---|
+| ours before the fix | 1.04 | 7 | 0.8 | 8.44 (wrong by 6×) |
+| with twist-stripped `panel_meta` | 1.06 | 9 | 0.7 | 1.25 |
+
+### What we changed (D-022)
+| | Change | Why |
+|---|---|---|
+| a | `build_pe` adds `pe["panel_meta"]` (twist angle stripped, asserted) | C reads the calibration from there |
+| b | default panels = C's 5 validated ones; wong fig3a/fig3b and oh fig1d via `key=`, labelled "unvalidated" | only those were run through C's code |
+| c | `verdicts(..., sigmas_trusted=False)` for real data | C's real-data sigmas have no solver-bias term |
+| d | each panel fitted with free and pinned axes (`dv_rel_tol=0.01, vcnp_tol=0.5`); pinned is primary; `axis_sensitive` flag | free axes let IPT's bias stretch the lever arm |
+
+5 new tests use a fake backend that records every `pe`. One old test had to change: a large
+`eps_sigma` now only means "imprecise" when sigmas are trusted. Result: `23 passed`.
+
+### Live check: our `fit_experiment()` with C's real `infer()`
+C's module was loaded from `/tmp/c-src` as a swap-in backend. That copy was deleted afterwards.
+```
+dataset/panel            free (θ, ε, w)   pinned (θ, ε, w)  pinned dv  axis_sens  θ-check  verdicts eps/theta/w0w1
+wong2020/fig1c_low_res   (1.08, 4, 0.9)   (1.06, 4, 0.7)      9.48     True      +0.00    refused:biased/supported/provisional
+wong2020/fig1c_high_res  (1.02, 5, 0.8)   (1.00, 4, 0.8)      9.48     False     -0.06    refused:biased/provisional/provisional
+oh2021/fig1c             (1.08, 8, 0.7)   (1.08, 8, 0.7)     12.16     False     -0.05    refused:biased/provisional/provisional
+choi2021natphys/fig4a    (1.06, 9, 0.7)   (1.06, 9, 0.7)      1.29     False     +0.00    refused:biased/supported/provisional
+zhang2026/fig1b          (1.00, 4, 0.7)   (1.00, 4, 0.7)      2.22     False     -0.06    refused:biased/provisional/provisional
+hu2025 / xiao2026 / yu2022   REFUSED (different observable)
+pe seen: 10 | twist leaks: 0 | missing panel_meta: 0 | errors: []
+```
+θ-check is fitted minus the authors' angle, read only after the fit. Consistency check (pinned):
+```
+wong2020/fig1c_low_res  vs oh2021/fig1c -> inconsistent  (Δθ -0.02, Δε -4, Δw 0.0)
+wong2020/fig1c_high_res vs oh2021/fig1c -> inconsistent  (Δθ -0.08, Δε -4, Δw 0.1)
+```
+What this tells us:
+- ε disagrees by 4 between two samples the papers both call "Device A". That is what D-021's
+  "ε refused: biased" predicts.
+- Two θ verdicts are "supported", and they come only from the post-fit angle check, not from any sigma.
+- Oh lands at 1.08°, the highest it can reach given the grid's 1.10° ceiling and its 1.13° report.
+
+### Solver parameter files (no compute)
+```
+runs/p_th1.06_eps6.json       vs th1.06_xi10_eps6       keys_equal=True max|diff|=0.0e+00 -> MATCH
+runs/p_th1.06_w0.7_eps4.json  vs th1.06_w0.7_xi10_eps4  keys_equal=True max|diff|=1.4e-14 -> MATCH
+```
+`runs/` is gitignored. The optional overnight target moved to (1.06°, ε = 4, w0/w1 = 0.7, 6 K),
+where C's pinned Wong fit lands.
+
+---
+
+## 5. Decision trail
 
 | Call | Decision | If it's wrong |
 |---|---|---|
@@ -207,10 +266,11 @@ Commit `ca77cfa` added the first version of this log.
 | Compare only with QMC #2 (θ 1.04/1.06 bracket) | D-021 | If the bias differs at other θ/ε, refusing ε everywhere throws away a usable estimate. The bracket can shift windows by at most 0.1, well below the 0.30–0.42 gap |
 | Refuse hu2025 (with xiao2026, yu2022) | D-021 | If its compressibility sawtooth turns out usable, Task 3 loses one sample |
 | Solver only for Task-3 checks (`--maxit 200`, `IPT_TERMS=lmf`, validation then 6 K, no θ > 1.10°) | D-021 | If validation doesn't reproduce the shipped cascade, no solver result is usable. If temperature matters, every real-data fit against the 11.6 K grid carries a second bias |
+| `panel_meta` contract, validated panels, free + pinned axes, no real-data sigmas, 6 K target at (1.06, 4, 0.7) | D-022 | If C moves where it reads the calibration, the fix silently breaks. If the authors' calibrations are off by more than the pin, pinned fits are confidently wrong. A noisy θ shows as "provisional", not "refused" |
 
 ---
 
-## 5. Known limitations
+## 6. Known limitations
 
 - **Single-point calibration.** The ε bias is measured only at θ ≈ 1.05°, ε = 6, w0/w1 = 0.8,
   11.6 K, no strain. Applying it elsewhere is an assumption.
@@ -220,15 +280,95 @@ Commit `ca77cfa` added the first version of this log.
 - **"Device A" isn't confirmed as one device.** wong2020 and oh2021 differ in angle, lever arm,
   temperature and strain. If their fits disagree, we report that as a finding.
 - **No strain or ordered phases in IPT.** This affects wong2020 Fig. 3 (0.2 %) and oh2021 (0.4 %).
+- **No usable real-data error bars yet.** C's sigmas are ignored (D-022) until a calibrated
+  solver-bias term exists.
+- **Pinned axes trust the papers' calibrations**, which for Wong were read off figure ticks (~±0.5 V).
 
 ---
 
-## 6. Next (not yet run)
+## 7. Overnight runbook (Steps A–D)
 
-- **Step A:** run `./scripts/get_solver.sh`, write `runs/p_th1.06_eps6.json`, check it matches the
-  shipped parameters, and do a one-point timing test.
-- **Step B:** validation sweep at θ = 1.06°, ε = 6, 11.6 K. Pass means 39 converged points, a
-  filling gap ≤ 0.15, and the same resets as the shipped file.
-- **Step C:** only if B passes, run θ = 1.06°, ε = 6 at T = 6 K. An optional second run is ε = 8 at 6 K.
-- Waiting on C's `predict()` for real panels, which unlocks the θ and w0/w1 verdicts and the
-  Wong-vs-Oh check.
+For a fresh Claude session. **Run this only when the laptop is plugged in.** Everything runs from the
+repo root on branch `d/realdata-setup`. Solver output goes to `runs/`, which is gitignored: never
+commit it. Rules: always `--maxit 200` and `IPT_TERMS=lmf`. Never θ > 1.10° or T below 6 K.
+
+**Step A: get the solver, re-check parameters, time one point (~5 min).**
+```bash
+cd ~/cascade-hunters-team && git checkout d/realdata-setup && git pull
+./scripts/get_solver.sh                      # clones tbg-ipt @ ea4a28b into vendor/, installs numba
+mkdir -p runs
+./.venv/bin/python - <<'EOF'
+from cascade_hunters.params import write_params
+import cascade_hunters as ch, numpy as np, json
+for out, kw, shipped in [("runs/p_th1.06_eps6.json", dict(theta=1.06, eps=6, w0w1=0.8), "th1.06_xi10_eps6"),
+                         ("runs/p_th1.06_w0.7_eps4.json", dict(theta=1.06, eps=4, w0w1=0.7), "th1.06_w0.7_xi10_eps4")]:
+    P = write_params(out, **kw)["thf"]
+    S = json.loads(str(np.load(ch.data_dir()/f"theory/ipt/{shipped}.npz")["params_json"]))["thf"]
+    print(out, "MATCH" if set(P) == set(S) and max(abs(P[k]-S[k]) for k in S) < 1e-9 else "MISMATCH")
+EOF
+time IPT_NPROC=8 IPT_TERMS=lmf IPT_PARAMS=runs/p_th1.06_eps6.json \
+  ./.venv/bin/python vendor/tbg-ipt/src/dmft_ipt.py 0.5 --maxit 200 --out runs/smoke_nu05.npz
+```
+Stop if either file says MISMATCH. Abort the solver plan if numba or Apple Silicon problems take
+more than ~15 min to fix. Note the timing; the first run includes ~30 s of numba compilation.
+
+**Step B: validation sweep on a shipped point (~30–45 min, estimated).**
+```bash
+caffeinate -i env IPT_NPROC=8 IPT_TERMS=lmf IPT_PARAMS=runs/p_th1.06_eps6.json \
+  ./.venv/bin/python vendor/tbg-ipt/src/sweep.py --start 0 --stop 3.8 --step 0.1 --T 11.6 \
+  --maxit 200 --dir runs/val_th1.06_eps6_T11.6 2>&1 | tee runs/val.log
+./.venv/bin/python - <<'EOF'
+import cascade_hunters as ch
+from cascade_hunters._pseudoexp import TheoryCascade
+from ch_team.realdata import pinned_windows, by_interval
+ours = TheoryCascade.load("runs/val_th1.06_eps6_T11.6")
+ship = ch.load_theory("th1.06_xi10_eps6", mirror=False)
+R = lambda c: {k: v["reset"] for k, v in by_interval(pinned_windows(c.nu, c.w, c.Af + c.Ac)).items()}
+ro, rs = R(ours), R(ship)
+ok = (len(ours.nu) == 39 and ours.meta["max_dnu"] <= 0.151 and set(ro) == set(rs)
+      and all(abs(ro[k] - rs[k]) <= 0.051 for k in rs))
+print("points", len(ours.nu), "| max gap", ours.meta["max_dnu"], "| resets ours", ro, "| ship", rs)
+print("VALIDATION", "PASS" if ok else "FAIL")
+EOF
+```
+Pass means 39 converged points, a filling gap of at most 0.151, and every reset within 0.05 of
+the shipped file. **If it prints FAIL, do not run Step C.** Log the failure instead.
+
+**Step C: overnight 6 K runs (only after PASS; ~45 min each).**
+```bash
+nohup caffeinate -i bash -c '
+  env IPT_NPROC=8 IPT_TERMS=lmf IPT_PARAMS=runs/p_th1.06_eps6.json ./.venv/bin/python vendor/tbg-ipt/src/sweep.py \
+    --start 0 --stop 3.8 --step 0.1 --T 6.0 --maxit 200 --dir runs/th1.06_eps6_T6
+  env IPT_NPROC=8 IPT_TERMS=lmf IPT_PARAMS=runs/p_th1.06_w0.7_eps4.json ./.venv/bin/python vendor/tbg-ipt/src/sweep.py \
+    --start 0 --stop 3.8 --step 0.1 --T 6.0 --maxit 200 --dir runs/th1.06_w0.7_eps4_T6
+' > runs/overnight.log 2>&1 &
+```
+- Run 1 (θ 1.06°, ε 6, w0/w1 0.8) sits next to the QMC point.
+- Run 2 (θ 1.06°, ε 4, w0/w1 0.7) is where C's pinned Wong fit lands (D-022).
+- Check progress with `tail -f runs/overnight.log`. Look for `NOT conv` lines.
+
+**Step D: morning comparison, 6 K vs the shipped 11.6 K (seconds).**
+```bash
+./.venv/bin/python - <<'EOF'
+import cascade_hunters as ch
+from cascade_hunters._pseudoexp import TheoryCascade
+from ch_team.realdata import pinned_windows, by_interval
+W = lambda c: by_interval(pinned_windows(c.nu, c.w, c.Af + c.Ac))
+for run, shipped in [("runs/th1.06_eps6_T6", "th1.06_xi10_eps6"), ("runs/th1.06_w0.7_eps4_T6", "th1.06_w0.7_xi10_eps4")]:
+    t6, t11 = TheoryCascade.load(run), ch.load_theory(shipped, mirror=False)
+    a, b = W(t6), W(t11)
+    print(f"{run}: {len(t6.nu)} converged points, max gap {t6.meta['max_dnu']}")
+    for k in (0, 1, 2):
+        if k in a and k in b:
+            print(f"  window {k}->{k+1}: width 6K {a[k]['width']:.2f} vs 11.6K {b[k]['width']:.2f}"
+                  f" | reset 6K {a[k]['reset']:.2f} vs 11.6K {b[k]['reset']:.2f}")
+EOF
+```
+Rule, written before seeing any result: if every width and reset moves by **≤ 0.1** (one IPT grid
+step), temperature does not explain the real-data misfit at our resolution. If any moves by
+**> 0.1**, it matters: log a new D-nnn entry, and compare the size with the IPT–QMC gap (0.30–0.42).
+Then add the commands and output to this log, run `pytest` and `decisions_gate.py`, and commit only
+`docs/` and code. Never commit `runs/` or `vendor/`.
+
+Still waiting on C's code reaching `main` (or a merge) so `fit_experiment()` uses C's `infer` by
+default. Until then, pass `backend=` as in section 4.

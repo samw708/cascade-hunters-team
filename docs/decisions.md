@@ -421,3 +421,47 @@ against the 11.6 K grid carries an unmodelled temperature bias on top of the IPT
 were usable via its compressibility sawtooth, task 3 loses one sample.
 
 ---
+
+## D-022 — Real-data fits: panel_meta contract, validated panels, free + pinned axes, no real-data sigmas
+*2026-12-15 · D · active*
+
+**Context.** C's `origin/c/inference` (`d6e6046`) shipped `infer(pe, axes, bias_mask, dv_rel_tol,
+vcnp_tol)` with real-data support. We ran it against `realdata.fit_experiment()` and found a
+contract mismatch, plus three choices that need to be made explicitly.
+
+**Decision.** (1) `realdata.build_pe` forwards the twist-stripped panel metadata as `pe["panel_meta"]`
+as well as `pe["meta"]`. (2) `fit_experiment()` defaults to the five panels C validated
+(`wong2020` fig1c_low_res / fig1c_high_res, `oh2021` fig1c, `choi2021natphys` fig4a, `zhang2026`
+fig1b). `wong2020` fig3a/fig3b and `oh2021` fig1d stay reachable via `key=`, labelled "unvalidated".
+(3) Every panel is fitted twice, with free axes and with axes pinned to the authors' gate calibration
+(`dv_rel_tol=0.01`, `vcnp_tol=0.5`). Both are reported, pinned is primary, and `axis_sensitive`
+flags panels where the two land in different tolerance boxes. (4) C's `*_sigma` values are never
+used for real-data verdicts (`sigmas_trusted=False`). (5) The optional overnight solver run moves from
+(1.06°, ε = 8, w0/w1 = 0.8, 6 K) to (1.06°, ε = 4, w0/w1 = 0.7, 6 K).
+
+**Why.** (1) C reads the calibration only from `pe["panel_meta"]`. Without it C silently assumes the
+pseudo-experiment axis (9.5 V/ν). Measured on choi2021 (true 1.29 V/ν): our old `pe` fitted 8.44 V/ν
+and θ = 1.04, ε = 7, w0/w1 = 0.8; with `panel_meta` it fits 1.25 V/ν. (2) Only those panels have
+been run through C's code; fig3 is a different device with 0.2 % strain. (3) With free axes, IPT's
+bias can stretch the lever arm instead of showing up as misfit (C: Wong's dv went to the +15 % bound).
+Pinning uses `gate_to_filling`, never `twist_angle_deg`, but Wong's calibration was read off figure
+ticks (~±0.5 V), so reporting both keeps the choice visible. (4) C states the real-data sigmas come
+from synthetic-only floors with no solver-bias term; on oh2021, 1.08 ± 0.005° is 10σ from the
+authors' 1.13°. (5) C's pinned fit of wong2020 fig1c_low_res lands at (1.06°, 4, 0.7), so a 6 K run
+there tests temperature where the real fit actually sits. The target came from a blind fit, not from
+the authors' angle. Both solver parameter files match the shipped grid files (max diff 1.4e-14).
+
+Live check (C's `infer` plugged into our `fit_experiment`, 5 panels, 10 fits): no crashes, no missing
+keys, 0 twist-angle leaks. Pinned fits: wong low_res (1.06, 4, 0.7), wong high_res (1.00, 4, 0.8),
+oh2021 (1.08, 8, 0.7), choi (1.06, 9, 0.7), zhang (1.00, 4, 0.7). Wong vs Oh is **inconsistent**
+(Δε = −4 for both Wong panels), which matches D-021's "ε refused: biased".
+
+**If wrong.** If C changes where `infer` reads the calibration, (1) silently breaks again; the test
+`test_pe_forwards_stripped_panel_meta` only checks our side. If the authors' calibrations are off by
+more than the pin tolerance, pinned fits are confidently wrong and free fits are the better primary.
+If unvalidated panels are actually fine, Task 3 loses three panels of evidence. Ignoring sigmas means
+no real-data θ can be called imprecise until C adds a calibrated bias term, so a genuinely noisy θ
+would show as "provisional", not "refused". If temperature doesn't matter at (1.06, 4, 0.7), the run
+costs one night of compute and tells us nothing extra.
+
+---
