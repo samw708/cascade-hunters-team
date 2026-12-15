@@ -246,8 +246,11 @@ def match_profiled(pe, axes, matcher=None, gammas=GAMMA_GRID):
     return name, best
 
 
-def match_best(pe, axes, matcher=None, gammas=GAMMA_GRID):
-    """Match under BOTH the nominal axes and the fitted axes, and keep whichever scores higher.
+SELECT_MARGIN = 0.0225      # D-033: calibrated on seed 7701 by scripts/calibrate_margin.py
+
+
+def match_best(pe, axes, matcher=None, gammas=GAMMA_GRID, margin=SELECT_MARGIN):
+    """Match under BOTH the nominal axes and the fitted axes; take fitted only if it wins by `margin`.
 
     The fit is not free on items that need no correction: on the `noisy-tip` profile, which carries
     no axis distortion at all, applying the fitted gate map cost 1.00 -> 0.88 (D-032). The fit
@@ -256,6 +259,12 @@ def match_best(pe, axes, matcher=None, gammas=GAMMA_GRID):
     So select between them using the statistic the matcher already optimises - the best template
     correlation - rather than trusting the fit unconditionally. Returns (name, scores, used), where
     `used` is "nominal" or "fitted".
+
+    The fitted arm searches more freedom (per-template lever arm, 11-point gamma_tip profile), so
+    its best score is biased upward even when nominal is the truth. A bare tie-break let it win
+    marginally and wrongly on (easy, noisy-tip), -2 items (D-032). `margin` is the complexity
+    penalty: the midpoint of the plateau 0.000..0.045 that cost no cell anything on a self-minted
+    300-item bank (lab log entry 15, D-033). margin=0 reproduces the D-032 selector.
     """
     from cascade_hunters.baseline import Baseline
     B = Baseline() if matcher is None else matcher
@@ -263,7 +272,7 @@ def match_best(pe, axes, matcher=None, gammas=GAMMA_GRID):
     nominal = B.scores(didv, gate)
     name_f, fitted = match_profiled(pe, axes, matcher=B, gammas=gammas)
     name_n = max(nominal, key=nominal.get)
-    if nominal[name_n] >= fitted[name_f]:
+    if fitted[name_f] <= nominal[name_n] + margin:
         return name_n, nominal, "nominal"
     return name_f, fitted, "fitted"
 
