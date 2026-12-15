@@ -677,3 +677,55 @@ calibrations differ by 0.04 ν across this window, so it **does not discriminate
 **Failure modes.** (1) Two devices, four scans: thin. (2) fig3b is at 9 T; a field can move gap
 edges, so device B's 1.4 V is an upper bound on scan-to-scan scatter. (3) The high_res ν = −4 dip is
 a 2.5 V-wide cluster, not a point.
+
+## 2026-12-15 — 21. Lever arm at a second twist angle matches θ² scaling; unconverted real data
+
+**Decided.** Record the twist-scaling test as the strongest validation of `realaxes.fit_gate_axis`,
+and hand the inventory of unconverted public maps to D (data sourcing is D's lane). No code change
+to `realaxes.py` (unchanged since `672533d`).
+
+**Context.** Entries 18-20 validated the lever arm only against the papers' tick-label
+calibrations (probably read off the same dips) and same-device reproducibility. The organisers
+converted only selected figures from each source record; the records hold more gate maps.
+
+**Test.** Full filling is n_s = 4/A_moire with A_moire ∝ 1/θ², so on one gate the lever arm scales
+as θ². Wong et al. release Extended Data Fig. 4 maps from the same devices at other angles
+(caption: a, Device B, 0.85°, 0.3 % strain; c, Device A, 1.21°, 0.2 % strain; both AA sites;
+file-to-panel mapping inferred from bias range and setpoint). Predictions from each device's own
+calibration: Device B 9.79 × (0.85/1.05)² = 6.42 V/ν; Device A 9.48 × (1.21/1.06)² = 12.35 V/ν.
+The reference is the authors' topographic angle, independent of any gate reading. Pass criterion
+fixed before the single run: within 5 %; a refusal is not a pass.
+
+**Command.** `PYTHONPATH=src python scripts/real_twist_scaling.py --data ~/ch-data-scout/wong2020`
+(downloads six plain-text files from Zenodo 3653524, CC BY 4.0, md5-checked; data not committed).
+
+**Metrics.**
+
+| map | predicted dv | fit | error | verdict |
+|---|---|---|---|---|
+| ext_fig_4b, Device A, 1.21° | 12.353 | 11.866 ± 0.407 | **−3.9 %** | supported; **PASS** |
+| ext_fig_4a, Device B, 0.85° | 6.416 | — | — | refused (median ratio 0.44); not a pass |
+
+Edges at −48.09 / 46.84 V; tip gating −0.071 V/mV (provisional). The caption says the 0.85° map
+shows no cascade features, so its refusal is the honest outcome.
+
+**Systematic.** Every lever arm so far reads low: −0.8, −0.9, −0.3, −1.7 % against paper
+calibrations and −3.9 % against the θ² prediction (5 of 5). The likely cause is that the dip
+minimum sits slightly inside the true ν = ±4 edge. Report it as a known bias of ~1-4 %; do not
+correct it from five points.
+
+**Unconverted public maps** (for D; not downloaded unless listed):
+- Zenodo 3653524 (Wong 2020): `ext_fig_4a`/`4b` (used here); `ext_fig_2a-d`, `ext_fig_5c/5d`
+  (5 MB each), `ext_fig_6`, not yet identified.
+- Zenodo 5722484 (Oh 2021): `fig1f` (4.2 MB), `fig2e_*`, `fig2f_*`, `fig2g_1/2`, `fig4b_1/2/3`
+  (2.6-6.2 MB), not yet identified.
+- Zenodo 5173159 (Choi 2021, `data.zip` 60 MB, md5 `c218a01a2dda111eefca3947bbaa5b9e`, downloaded
+  to `~/ch-data-scout/choi2021`): raw Nanonis 1D sweeps in folders Fig1c (102), Fig2f/g/h (202
+  each), Fig3a (996), Fig4a (602; the organisers' panel), Fig4d (602), Fig4f (201), Fig4g/h/i
+  (122 each). Captions not yet matched.
+
+**Failure modes.** (1) n = 1 passing estimate. (2) The θ² law assumes the same gate capacitance
+across a device and ignores strain (0.2-0.3 %), which changes A_moire at the 1 % level. (3) The
+1.21° caption notes "a dip of unknown origin at E_F at all carrier densities"; the detector still
+found sharp ν = ±4 edges and a centred CNP, but a persistent zero-bias dip is the kind of feature
+that could mislead it elsewhere.
