@@ -168,3 +168,63 @@ near-hit, per-profile near-hit, cover2s: *not measured* (features feed no matche
   misses. Unchecked.
 - 3.25 ms/item is ~150× slower than argmax; irrelevant at current scale (120 items in ~0.4 s).
 - Still nothing on real STM data.
+
+---
+
+### B-5 · 2026-12-15 · `find_resets`: reset = midpoint of new-branch onset and old-branch fade
+
+**Decision.** A reset is an upward step > 15 mV in the tracked band (B-4). Its position is the
+midpoint between where the new branch first appears (onset) and where the old one is last
+visible (fade); `find_resets` also returns onset, fade, overlap width, jump size, and the B-4
+switch position (`switch_nu`) so the rule can be changed downstream without rerunning.
+
+**Why / alternatives.** B-4 showed the tracker's switch point wanders inside overlapping-branch
+regions. Onset and fade are both visible in the map, so their midpoint should move less with
+noise. Alternatives: *switch point* (B-4 behaviour, the baseline below); *onset only* or *fade
+only* (not measured; each is one-sided, so a broadened map shifts it one way). Branch-following
+uses per-column peaks (`scipy.signal.find_peaks`, height ≥ 0.15, prominence ≥ 0.1 of the column
+max) and allows ≤ 10 mV of slide and ≤ 3 mV of reverse wiggle per column; values hand-picked,
+not tuned.
+
+**If wrong.** Reset positions feed task-1 figures and C's vector. On hard/mixed the rule is
+measurably worse than the switch point (below), so on the hardest items the features would be
+slightly noisier than with B-4's rule. If C finds mixed-profile items dominate the misses,
+`switch_nu` is the fallback.
+
+**Run.**
+```
+./.venv/bin/python scripts/b_bench_resets.py --n 10 --seed 7300    # same 120 items as B-4
+./.venv/bin/python scripts/b_bench_resets.py --n 40 --seed 7400    # 480 fresh items
+```
+True axes. Both rules on identical items. Known-answer checks (inline, not yet in `tests/`):
+clean jump → reset exactly between the two columns; symmetric 2-column overlap → onset −0.158,
+fade +0.158, reset 0.000.
+
+**Numbers.** sym_err = distance from −x to the nearest reset (pseudo-experiments are mirror
+symmetric, D-023), so it measures accuracy without ground truth. Lower is better.
+
+| run | rule | sym_err | unpaired (>0.15) | agree | resets/item | ms/item |
+|---|---|---|---|---|---|---|
+| n=120, seed 7300 | switch | 0.070 | 0.101 | 0.898 | 6.58 | 3.19 |
+| | midpoint | 0.059 | 0.086 | 0.898 | 6.58 | 3.86 |
+| n=480, seed 7400 | switch | 0.068 | 0.098 | **0.920** | 6.49 | 3.30 |
+| | **midpoint** | **0.052** | **0.072** | 0.906 | 6.49 | 3.99 |
+
+Paired per-item sym_err, midpoint − switch: −0.013 [95 % CI −0.020, −0.004] (n=120);
+**−0.018 [−0.022, −0.014] (n=480)**.
+Hard cells at n=480 (sym_err switch → midpoint; agree switch → midpoint):
+noisy-tip 0.086 → 0.057, 0.93 → 0.94; warm-broad 0.046 → 0.036, **0.87 → 0.80**;
+miscalibrated 0.059 → 0.042, 0.97 → 0.96; mixed **0.134 → 0.150**, 0.80 → 0.77.
+near-hit, cover2s: *not measured* (no matcher consumes resets yet).
+
+**Breaks / Task 3.**
+- **Do-no-harm (D-027) is not fully met.** Better on symmetry overall and in 3 of 4 hard cells,
+  but worse on hard/mixed (sym_err +0.016) and on hard/warm-broad agreement (−0.07), both
+  persisting at n=40 per cell. Likely cause (untested): broadening (warm-broad, mixed) changes
+  how far a fading branch stays above the peak threshold, so onset/fade move relative to the
+  noise-free reference. A width-independent threshold might fix it.
+- "agree" compares with the noise-free render, which has no broadening, so on warm-broad it may
+  partly penalise a real effect rather than an error. Not separated yet.
+- Same 15 mV threshold as B-4: small steps (~4 mV, B-4) are still not counted.
+- Real STM maps: mirror symmetry is only approximate there (D-023), so sym_err is a synthetic-
+  only check. Branch-following thresholds untested on real data.

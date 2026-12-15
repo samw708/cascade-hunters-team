@@ -61,6 +61,60 @@ def band_energy_per_column(didv, bias, method="track", reset_cost=0.5, slide_cos
     return bias[rows]
 
 
+def _peaks(column, rel_height=0.15, prominence=0.1):
+    """Row indices of the visible bands in one column (brightness scaled to max 1)."""
+    from scipy.signal import find_peaks
+    c = np.clip(column, 0, None)
+    c = c / max(c.max(), 1e-300)
+    rows, _ = find_peaks(c, height=rel_height, prominence=prominence)
+    return rows
+
+
+def _follow(didv, bias, col, energy, step, lo, hi):
+    """Follow a branch column by column (col += step) while a peak exists in [energy+lo, energy+hi].
+    Returns the last column where the branch was still visible."""
+    last = col
+    while 0 <= col + step < didv.shape[1]:
+        rows = _peaks(didv[:, col + step])
+        e = bias[rows]
+        ok = (e >= energy + lo) & (e <= energy + hi)
+        if not ok.any():
+            break
+        col += step
+        energy = e[ok][np.argmin(np.abs(e[ok] - energy))]
+        last = col
+    return last
+
+
+def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
+    """Resets: where the band jumps back up. Rule chosen in log B-5.
+
+    1. Track the band (band_energy_per_column, method="track").
+    2. Every upward step > min_jump mV between columns j and j+1 is one reset.
+    3. Branches can overlap (old one fading below while the new one enters above), so the
+       switch column is ambiguous. Measure both ends instead:
+         onset = first column where the NEW branch is visible (followed backwards from j+1)
+         fade  = last column where the OLD branch is visible (followed forwards from j)
+       and place the reset at the midpoint of onset and fade.
+    With no overlap, onset = j+1 and fade = j, so the reset sits between the two columns.
+
+    Returns a list of dicts: nu, onset_nu, fade_nu, width (fade - onset, >= 0 when overlapping),
+    jump_mV (new minus old energy at the switch), switch_nu (where the tracker switched).
+    """
+    didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
+    e = band_energy_per_column(didv, bias)
+    out = []
+    for j in np.where(np.diff(e) > min_jump)[0]:
+        # new branch, walking left: energy goes UP by 0..max_slide per column (small dips allowed)
+        onset = _follow(didv, bias, j + 1, e[j + 1], -1, -up_tol, max_slide)
+        # old branch, walking right: energy goes DOWN by 0..max_slide per column
+        fade = _follow(didv, bias, j, e[j], +1, -max_slide, up_tol)
+        out.append(dict(nu=(nu[onset] + nu[fade]) / 2, onset_nu=nu[onset], fade_nu=nu[fade],
+                        width=nu[fade] - nu[onset], jump_mV=e[j + 1] - e[j],
+                        switch_nu=(nu[j] + nu[j + 1]) / 2))   # B-4 rule, kept for comparison
+    return out
+
+
 def features(didv, bias, nu) -> Features:
     """didv (n_bias, n_gate), bias (n_bias,) in mV, nu (n_gate,) from AxisFit.nu(gate)."""
     raise NotImplementedError("B: extract pinned windows, resets, branch energies")
