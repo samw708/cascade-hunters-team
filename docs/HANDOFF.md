@@ -229,3 +229,48 @@ measured is written **not measured** — never blank, never inferred.
 `docs/decisions.md` holds the decision and its consequence-if-wrong; `log_c_ml.md` holds the run
 that produced it; they cross-reference by `D-nnn`. Both are gated — the gates have caught three of
 my own malformed entries, so run them before committing.
+
+---
+
+## 11. What will break in your first five minutes
+
+**The submission path does not exist.** `inference.predict` is still C's stub, so
+`scripts/make_submission.py --split test` raises `NotImplementedError`. `match_best()` returns a
+*cascade name*; nothing converts that to a `Prediction` row. The missing glue is roughly:
+
+```python
+r = {x["name"]: x for x in ch.theory_index()}[name]
+Prediction(theta=r["theta"], eps=r["eps"], w0w1=r["w0w1"], cascade=name)
+```
+
+but do **not** just write that — §6 item 4 (D-018) says the point estimate should be the
+tolerance-box-mass argmax over the 126-cell lattice, not the matcher's argmax cascade. Build the
+glue and the decision rule together, or you will build it twice.
+
+**`APPLY_BIAS_AXIS = False` does not mean what it looks like.** It is the default for
+`apply_axes(..., bias_axis=None)`, but `match_profiled` passes `bias_axis=True` explicitly. The
+champion path *does* move the bias axis — it profiles over `gamma_tip` rather than estimating it
+(D-031). D-025, which gated it off, is superseded. Do not "fix" this by flipping the flag.
+
+**Git identity is set per-repo, not globally** (`Samuel Winchy <samuel.winchy@gmail.com>`). A clone
+anywhere else will commit as nobody until it is set again.
+
+**`fit_many` builds a `Baseline()` per worker process** (~1.6 s each). Harmless, but it means small
+batches look disproportionately slow; the per-item figures in the lab log are for batches of 25+.
+
+### Reasoning agents are sanctioned here
+Samuel asked twice for a `fable`-model reasoning subagent, and its output produced D-018, D-019,
+D-024 through D-027, and D-031 — the decision rule, the joint-fit correction, and the whole
+evaluation protocol. Both runs were briefed with the full measured picture and told **not to write
+files** (text-only analysis), which is what kept the working tree clean. Reuse that pattern for
+methodology questions; do not invent a protocol from scratch.
+
+### Working-tree collisions are real
+`scripts/calibrate_margin.py` appeared untracked at 17:56:29 on 2026-12-15, after the handoff commit
+at 17:54:46, citing "HANDOFF §6.1" — written by something other than the session that produced this
+document, presumably a parallel session picking up §6 item 1. It implements the selection-margin
+calibration with a pre-registered choice rule on seed 7701.
+
+**It has not been reviewed or committed.** Read it before trusting its output, and **never commit
+with `git add -A`** in this tree — use explicit paths, or you will commit someone else's unreviewed
+work under Samuel's name.
