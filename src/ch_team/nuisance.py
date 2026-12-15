@@ -17,16 +17,138 @@ Suggested order of attack (cheapest first):
 Fit on the data alone - the nominal calibration in meta.json is the *reported* one, i.e. wrong.
 """
 import numpy as np
+from scipy.interpolate import RegularGridInterpolator
+from scipy.optimize import minimize
+
 from .interfaces import AxisFit, NOMINAL_DV
 
+NU_MAX = 4.0        # the theory cascades span nu = -4..4; clip_gate drops columns outside
 
-def fit_axes(pe) -> AxisFit:
-    """pe: dict(bias, gate, didv, current, meta) -> AxisFit.
 
-    Must stay cheap: C calls it once per item over 240 items, and the forward model renders in
-    3.5 ms, so anything up to a few hundred ms per item is fine.
+# ----------------------------------------------------------------------------- landmarks
+def normalise(didv):
+    """Per-column unit mean, as the baseline does: removes col_jitter and the setpoint scale."""
+    M = np.clip(np.asarray(didv, float), 0, None)
+    return M / (M.mean(0, keepdims=True) + 1e-12)
+
+
+def edge_scale(gate, v_cnp=0.0, c_nl=0.0):
+    """Lever arm from the surviving gate span, which is the window where |nu| <= 4.
+
+    make_pseudo renders with clip_gate=True, so the first and last surviving columns sit just
+    inside nu = -4 and +4. The quadratic term nearly cancels between the two edges, so
+    span ~ 8*dV. Accurate to about one gate step (~0.11 in nu, i.e. ~3 % of dV) - a seed, not a
+    final answer, and `fit_axes` reports it with a correspondingly wide sigma.
     """
-    raise NotImplementedError("A: fit the gate map and bias offset")
+    span = float(gate[-1] - gate[0])
+    return span / (2 * NU_MAX)
+
+
+def symmetry_residual(didv, bias, gate, axes, nu_lim=3.5, w_lim=55.0, n_nu=61, n_w=81):
+    """RMS mismatch between D(w, nu) and D(-w, -nu) under a candidate axis fit.
+
+    The cascades are built by particle-hole mirroring, A(w, -nu) = A(-w, nu), so the measured map
+    has an exact symmetry about (nu = 0, w = 0) once the axes are right. This is a *global*
+    objective over the whole map rather than a single edge, which is why it localises sharply.
+
+    It is blind to `dv_per_nu`: negating nu commutes with scaling it, so the lever arm cancels out
+    of the symmetry entirely and must come from `edge_scale` or from the template match. It does
+    constrain `c_nl` (curvature breaks the oddness), `de0` (even in nu) and `gamma_tip` (odd).
+    """
+    f = RegularGridInterpolator((np.asarray(bias, float), np.asarray(gate, float)), normalise(didv),
+                                bounds_error=False, fill_value=np.nan)
+    nu = axes.nu(gate)
+    lim = min(nu_lim, abs(nu[0]), abs(nu[-1]) ) * 0.98
+    g = np.linspace(-lim, lim, n_nu)
+    w = np.linspace(-w_lim, w_lim, n_w)
+    W, N = np.meshgrid(w, g, indexing="ij")
+    gate_of = lambda n: axes.v_cnp + n * axes.dv_per_nu + axes.c_nl * n ** 2
+    A = f(np.stack([W + axes.de0 + axes.gamma_tip * N, gate_of(N)], -1))
+    B = f(np.stack([-W + axes.de0 - axes.gamma_tip * N, gate_of(-N)], -1))
+    m = np.isfinite(A) & np.isfinite(B)
+    if m.sum() < 0.2 * A.size:
+        return np.inf
+    return float(np.sqrt(np.mean((A[m] - B[m]) ** 2)))
+
+
+def fit_axes(pe, restarts=3, matcher=None) -> AxisFit:
+    """pe: dict(bias, gate, didv, current) -> AxisFit with per-field sigma.
+
+    Two stages, following the structure of the problem rather than a parameter list:
+      1. the lever arm from the clipped gate span (`edge_scale`) - the one term the symmetry
+         cannot see;
+      2. (v_cnp, c_nl, de0, gamma_tip) by minimising `symmetry_residual`, which uses the whole
+         map at once.
+
+    `dv_per_nu` carries by far the widest sigma, because stage 1 is only good to a gate step.
+    Downstream that is a feature: C scans the lever arm against the 86 templates, which is the
+    one axis parameter the template match can resolve better than we can.
+    """
+    bias, gate, didv = pe["bias"], pe["gate"], pe["didv"]
+    dv0 = edge_scale(gate)
+
+    def obj(x):
+        v_cnp, c_nl, de0, gamma = x
+        if abs(c_nl) > 0.4 or abs(de0) > 4.0 or abs(gamma) > 3.0:
+            return np.inf
+        return symmetry_residual(didv, bias, gate, AxisFit(v_cnp, dv0, c_nl, de0, gamma))
+
+    mid = 0.5 * (gate[0] + gate[-1])          # the span is centred on the CNP, so this is a seed
+    best = None
+    for dv_seed in (0.0, -1.0, 1.0)[:restarts]:
+        x0 = np.array([mid + dv_seed, 0.0, 0.0, 0.0])
+        r = minimize(obj, x0, method="Nelder-Mead",
+                     options=dict(xatol=1e-3, fatol=1e-6, maxiter=1200))
+        if best is None or r.fun < best.fun:
+            best = r
+    v_cnp, c_nl, de0, gamma = best.x
+    out = AxisFit(v_cnp=float(v_cnp), dv_per_nu=float(dv0), c_nl=float(c_nl),
+                  de0=float(de0), gamma_tip=float(gamma),
+                  sigma=dict(v_cnp=0.15, dv_per_nu=0.35, c_nl=0.03, de0=0.3, gamma_tip=0.3,
+                             residual=float(best.fun)))
+    if matcher is not False:
+        out, scores = refine_scale(pe, out, matcher=matcher)
+        out = AxisFit(out.v_cnp, out.dv_per_nu, out.c_nl, out.de0, out.gamma_tip,
+                      sigma=dict(v_cnp=0.15, dv_per_nu=0.12, c_nl=0.03, de0=0.3, gamma_tip=0.3,
+                                 residual=float(best.fun), posterior=scores))
+    return out
+
+
+def refine_scale(pe, axes, matcher=None, nu_margin=0.5):
+    """Resolve the lever arm against the templates. Returns (AxisFit, {cascade: correlation}).
+
+    `edge_scale` cannot be fixed in isolation: the cascades do NOT all span nu = +-4. Across the
+    86 grid points nu_max is 3.70 (x1), 3.80 (x13), 3.90 (x32), 4.00 (x40), so assuming 4.0
+    under-reads dV by up to 7.5 % - which is the whole of the -0.25 V bias measured on the seed.
+    There is no way to know a cascade's nu_max without knowing the cascade.
+
+    So let every template imply its own lever arm: dV_c = (span + step) / (2 * nu_max_c), with the
+    one-gate-step correction because clip_gate keeps the columns just *inside* the range. Only four
+    distinct nu_max values exist, so this costs four renders of the gate axis, not a scan.
+    """
+    from cascade_hunters.baseline import Baseline, DV as _DV
+    B = Baseline() if matcher is None else matcher
+    gate = np.asarray(pe["gate"], float)
+    step = float(np.median(np.diff(gate)))
+    span = float(gate[-1] - gate[0]) + step
+
+    import cascade_hunters as ch
+    by_numax = {}
+    for r in ch.theory_index():
+        by_numax.setdefault(round(float(r["nu_max"]), 2), []).append(r["name"])
+
+    best, scores = None, {}
+    for nu_max, names in by_numax.items():
+        dv = span / (2 * nu_max)
+        trial = AxisFit(axes.v_cnp, dv, axes.c_nl * (dv / axes.dv_per_nu) ** 2,
+                        axes.de0, axes.gamma_tip)
+        nu = trial.nu(gate)
+        sc = B.scores(pe["didv"], _DV * nu)
+        for n in names:
+            scores[n] = sc[n]
+            if best is None or sc[n] > best[0]:
+                best = (sc[n], n, trial)
+    return best[2], scores
 
 
 def baseline_axes(pe) -> AxisFit:

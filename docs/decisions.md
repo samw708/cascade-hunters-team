@@ -372,3 +372,73 @@ submittable, which matters because a broken `main` at submission time is a disqu
 **If wrong.** Slight overhead for a 4-person 3-day project. Accepted.
 
 ---
+## D-021 — The lever arm is resolved per template, not from the gate span alone
+*2026-12-15 · Samuel · active*
+
+**Context.** `edge_scale` reads `dv_per_nu` from the clipped gate span, assuming every cascade
+spans ν = ±4. It came out systematically biased by −0.25 V (−2.6 %).
+
+**Decision.** Let every template imply its own lever arm, `dV_c = (span + step) / (2·nu_max_c)`,
+and pick the one whose rendered cascade correlates best. `refine_scale()` does this in four gate
+renders, because only four distinct `nu_max` values exist.
+
+**Why.** `nu_max` is **not** 4.0 across the grid: it is 3.70 (×1), 3.80 (×13), 3.90 (×32),
+4.00 (×40). **62 of 86 cascades never reach ν = 4**, so assuming they do under-reads `dV` by up to
+7.5 % — which accounts for the entire measured bias (median `nu_max` ≈ 3.9 ⇒ −2.5 % ⇒ −0.24 V on
+9.5, against −0.2517 measured). The lever arm therefore cannot be determined without knowing which
+cascade generated the item; it is only identifiable jointly. The one-gate-step correction is
+separate and geometric: `clip_gate` keeps the columns just *inside* the range, so the raw span
+under-reads by half a step at each end.
+
+**Measured.** `nu_rms` 0.0797 → **0.0305**, `nu_max` 0.1408 → 0.0648, `dv` bias −0.2517 → −0.0122 V.
+
+**If wrong.** If the hidden test items were rendered from cascades whose `nu_max` we mis-tabulate,
+the implied lever arm is wrong for those. Checkable against `theory/ipt/index.csv`.
+
+---
+
+## D-022 — Fit the axis parameters jointly; never one at a time
+*2026-12-15 · Samuel · active*
+
+**Context.** D-019 replaced a sequential attack order with a joint fit on reasoning grounds. We
+then tested the sequential instinct once more, scanning `v_cnp` alone on a 0.25 V grid with the
+other terms zeroed.
+
+**Decision.** Confirmed and hardened: all four symmetry-visible parameters
+(`v_cnp`, `c_nl`, `de0`, `gamma_tip`) are fitted in one optimisation. No staged or
+one-parameter-at-a-time variant.
+
+**Why.** The isolated scan is **32× worse**: median |error| 5.02 V versus 0.155 V for the joint
+Nelder-Mead fit. Zeroing `de0` and `gamma_tip` while scanning `v_cnp` destroys the symmetry
+objective, because a bias offset mimics a gate offset in the mirrored comparison. The parameters
+are genuinely coupled, so improvements must come from better joint optimisation (multi-start,
+different simplex), never from decomposition.
+
+**If wrong.** None — this is a measured comparison of two implementations, both retained in history.
+
+---
+
+## D-023 — Particle-hole symmetry is the primary landmark, not reset positions
+*2026-12-15 · Samuel · active*
+
+**Context.** D-019 proposed regressing the gate map on reset positions at integer filling.
+
+**Decision.** Use the global particle-hole symmetry of the map — `A(w, −ν) = A(−w, ν)` — as the
+objective for the axis fit. Reset detection is not required.
+
+**Why.** Reset positions are not sharp enough: ranking columns by frame-to-frame change, only 17 %
+of the twelve largest jumps fall within 0.1 of an integer filling, with offsets up to 0.4 — an
+order of magnitude coarser than the 0.02 target. The symmetry is exact by construction (the ν < 0
+side *is* the mirror) and uses the whole map at once, so it localises `v_cnp` to the grid
+resolution on a noisy hard item. It is also blind to `dv_per_nu` by construction — negation
+commutes with scaling — which is what forces D-021, and separates `de0` (even in ν) from
+`gamma_tip` (odd).
+
+**Consequence for the contract.** A no longer needs B's reset detector, so the D-019 amendment
+coupling them is withdrawn. B still needs resets for task 1 features.
+
+**If wrong.** On real experimental data the particle-hole symmetry is only approximate (strain,
+disorder), so task 3 may need the reset-anchor route after all. Pseudo-experiments are exactly
+symmetric by construction.
+
+---
