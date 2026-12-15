@@ -268,6 +268,34 @@ def test_matching_angle_stays_provisional_and_mismatch_says_disagrees():
         assert "no independent confirmation" not in str(r)
 
 
+class _EpsOnlyShiftBackend:
+    """Free and pinned fits agree on theta and w0/w1; only eps moves (by 3, outside its box)."""
+    def infer(self, pe, **kw):
+        from ch_team.interfaces import AxisFit
+        post = {"th1.04_xi10_eps4": 0.6, "th1.04_xi10_eps7": 0.25, "th1.06_xi10_eps4": 0.1,
+                "th1.02_xi10_eps4": 0.05}
+        return (Prediction(1.04, 4.0 if kw else 7.0, 0.8, posterior=None if kw else post),
+                AxisFit(dv_per_nu=pe["panel_meta"]["gate_to_filling"]["V_per_nu"]))
+
+
+def test_eps_only_axis_shift_does_not_mark_theta_axis_sensitive():
+    r = rd.fit_experiment("choi2021natphys", bias=UNBIASED, backend=_EpsOnlyShiftBackend())["panels"]["fig4a"]
+    assert r["axis_sensitive"] is True and r["theta_axis_sensitive"] is False   # full box vs theta only
+    th = r["blind_verdicts"]["theta"]
+    assert "axis-sensitive" not in th["kinds"] and th["kind"] == "uncalibrated-sigma"
+    # a real theta shift still marks it (FakeBackend: free = pinned + 0.04 deg)
+    o = rd.fit_experiment("oh2021", bias=UNBIASED, backend=_FakeBackend())["panels"]["fig1c"]
+    assert o["theta_axis_sensitive"] is True and "axis-sensitive" in o["blind_verdicts"]["theta"]["kinds"]
+
+
+def test_pack_keeps_posterior_diagnostics():
+    r = rd.fit_experiment("choi2021natphys", bias=UNBIASED, backend=_EpsOnlyShiftBackend())["panels"]["fig4a"]
+    free, pinned = r["fits"]["free"], r["fits"]["pinned"]
+    assert free["max_p"] == pytest.approx(0.6)
+    assert free["top3"] == [("th1.04_xi10_eps4", 0.6), ("th1.04_xi10_eps7", 0.25), ("th1.06_xi10_eps4", 0.1)]
+    assert "max_p" not in pinned and "top3" not in pinned                       # no posterior, no keys
+
+
 def test_predict_only_backend_degrades_to_free_fit():
     class PredictOnly:
         def predict(self, pe):

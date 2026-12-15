@@ -350,6 +350,8 @@ def qmc_baseline_check():
                 true_point=dict(QMC_POINT),
                 twin_ranks={n: dict(rank=ranked.index(n) + 1, score=round(sc[n], 4)) for n in IPT_TWINS},
                 n_candidates=len(ranked), best_by_w0w1=best_by_w,
+                scores={n: dict(score=round(sc[n], 4), rank=i + 1, theta=row[n]["theta"], eps=row[n]["eps"],
+                                w0w1=row[n]["w0w1"]) for i, n in enumerate(ranked)},
                 note="QMC A_tot rendered as the f channel; Baseline candidates are f-only.")
 
 
@@ -601,11 +603,17 @@ def panel_flags(name, panel, e=None):
     return flags
 
 
-def _pack(pred, axes):
+def _pack(pred, axes, top=3):
+    """Plain-dict view of one fit. With a posterior (cascade -> weight), keeps max_p and the top
+    `top` cascades as (cascade, prob), so free-fit posterior diagnostics survive the packing."""
     if pred is None:
         return None
     out = dict(theta=pred.theta, eps=pred.eps, w0w1=pred.w0w1, cascade=pred.cascade,
                sigmas_uncalibrated=dict(theta=pred.theta_sigma, eps=pred.eps_sigma, w0w1=pred.w0w1_sigma))
+    if pred.posterior:
+        ranked = sorted(pred.posterior.items(), key=lambda kv: kv[1], reverse=True)
+        out["max_p"] = float(ranked[0][1])
+        out["top3"] = [(str(n), float(p)) for n, p in ranked[:top]]
     if axes is not None:
         out["axes"] = {k: getattr(axes, k) for k in ("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip")}
     return out
@@ -642,20 +650,24 @@ def _fit_panel(name, panel, bias_info, backend):
     except ValueError as err:
         return dict(status="refused", validated=validated, label=label, refused_why=str(err),
                     fits={}, primary=None, prediction=None, flags=[], axis_sensitive=None,
-                    eps_corrected=None, blind_verdicts=None, post_fit_check=None, sigmas_trusted=False)
+                    theta_axis_sensitive=None, eps_corrected=None, blind_verdicts=None, post_fit_check=None, sigmas_trusted=False)
     fits, preds, status = _run_backend(pe, backend)
     primary = "pinned" if preds.get("pinned") is not None else "free"
     pred = preds.get(primary)
-    axis_sensitive = None
+    # axis_sensitive: any parameter leaves its box (reported on the panel). Only a theta shift may
+    # mark theta 'axis-sensitive'; a free/pinned move in refused eps or w0/w1 alone must not.
+    axis_sensitive = theta_axis_sensitive = None
     if preds.get("free") is not None and preds.get("pinned") is not None:
-        axis_sensitive = not all(_same_box(preds["free"], preds["pinned"]).values())
-    blind = blind_verdicts(pred, bias_info, axis_sensitive, sigmas_trusted=False)
+        box = _same_box(preds["free"], preds["pinned"])
+        axis_sensitive = not all(box.values())
+        theta_axis_sensitive = not box["theta"]
+    blind = blind_verdicts(pred, bias_info, theta_axis_sensitive, sigmas_trusted=False)
 
     # --- only after the blind verdicts exist: read the authors' angle as an independent check
     reported = ch.load_experiment(name, panel)["panel_meta"].get("twist_angle_deg")
     return dict(status=status, validated=validated, label=label, fits=fits, primary=primary,
                 prediction=pred, flags=panel_flags(name, panel), axis_sensitive=axis_sensitive,
-                eps_corrected=correct_eps(pred.eps if pred else None, bias_info),
+                theta_axis_sensitive=theta_axis_sensitive, eps_corrected=correct_eps(pred.eps if pred else None, bias_info),
                 sigmas_trusted=False, blind_verdicts=blind, post_fit_check=post_fit_check(pred, reported))
 
 

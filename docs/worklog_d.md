@@ -15,7 +15,7 @@ Only C reports dev-set scores (D-010), so there are none here.
 
 ```bash
 ./scripts/setup.sh                              # Python 3.12 venv + dataset (~300 MB)
-./.venv/bin/python -m pytest -q                 # expect: 55 passed
+./.venv/bin/python -m pytest -q                 # expect: 57 passed
 python3 scripts/decisions_gate.py               # expect: decisions gate: ok (24 entries)
 ```
 
@@ -271,6 +271,8 @@ where C's pinned Wong fit lands.
 | Refuse hu2025 (with xiao2026, yu2022) | D-021 | If its compressibility sawtooth turns out usable, Task 3 loses one sample |
 | Solver only for Task-3 checks (`--maxit 200`, `IPT_TERMS=lmf`, validation then 6 K, no θ > 1.10°) | D-021 | If validation doesn't reproduce the shipped cascade, no solver result is usable. If temperature matters, every real-data fit against the 11.6 K grid carries a second bias |
 | `panel_meta` contract, validated panels, free + pinned axes, no real-data sigmas, 6 K target at (1.06, 4, 0.7) | D-022 | If C moves where it reads the calibration, the fix silently breaks. If the authors' calibrations are off by more than the pin, pinned fits are confidently wrong. A noisy θ shows as "provisional", not "refused" |
+| No temperature correction from 6 K runs; scoped to 6 vs 11.6 K smearing in the symmetric phase; no more 6 K runs | D-023 | If non-converged fillings hide a ~0.15 reset shift, the 11.6 K grid carries up to a third of the IPT–QMC gap as temperature bias. Says nothing about 0.25 K ordered-phase physics |
+| Blind vs post-fit verdicts, per-panel pins (0.05 ν), allowlisted `panel_meta`, per-parameter consistency, strain control, Baseline check of QMC #2 | D-024 | If C's `infer` reads `panel_meta` keys outside the allowlist, they are silently dropped. If 0.05 ν is tighter than the real calibration error, pinned fits are confidently wrong. If QMC #3 differs from #2 in θ/ε too, `strain_control` mixes effects |
 
 ---
 
@@ -395,7 +397,8 @@ resets (`NOT conv`, and `mu~ not bracketed` at ν = 3.8). The kit's loader drops
 Section 7's Step D skipped any window missing on one side (`if k in a and k in b`) and printed only
 the merged `by_interval()` view. The upgraded script prints the missing points, the raw windows at
 3, 4 and 5 meV with reset brackets (last pinned ν, first unpinned ν), and a 2D correlation against
-Wong. It lives outside the repo (`/tmp/stepd_v2/stepd_v2.py`), because `runs/` isn't committed.
+Wong. It is `scripts/check_6k_runs.py` (`./.venv/bin/python scripts/check_6k_runs.py`); it reads the
+gitignored `runs/` and exits with a message if the 6 K runs aren't there.
 Key output:
 
 **1. Missing points: every one lies within 0.15 of a window edge.**
@@ -483,3 +486,23 @@ git diff --stat main -- src/ch_team/interfaces.py        # empty
 ```
 The live C-backend table in section 4 predates these fixes (old pins, zhang leak). It needs a
 re-run once C's `infer` is on this branch or `main`.
+
+---
+
+## 10. Polish, Task 3 figure and writeup draft
+
+| Change | Where |
+|---|---|
+| Upgraded Step D moved into the repo; exits with a message when `runs/` is missing | `scripts/check_6k_runs.py` |
+| θ is marked `axis-sensitive` only when free and pinned θ differ; full-box `axis_sensitive` is kept on the panel, next to the new `theta_axis_sensitive` | `realdata._fit_panel` |
+| `_pack()` keeps `max_p` and `top3` [(cascade, prob)] when the prediction has a posterior | `realdata._pack` |
+| `qmc_baseline_check()` also returns `scores` (rank, r, θ, ε, w0/w1 for all 86 candidates) | `realdata.qmc_baseline_check` |
+| Plot 1: pinned windows (QMC #2, IPT ε 4–10, QMC #3 strain, 6 K runs with brackets) + Baseline scatter | `scripts/task3_figures.py` → `figures/task3/qmc_solver_strain_temp.png` (gitignored) |
+| Task 3 writeup draft: §1–2 complete, §3–5 marked `[pending post-merge C/B run]` | `docs/task3_explore.md` |
+
+```bash
+./.venv/bin/python scripts/check_6k_runs.py      # same numbers as section 8
+./.venv/bin/python scripts/task3_figures.py      # wrote figures/task3/qmc_solver_strain_temp.png
+./.venv/bin/python -m pytest -q                  # 57 passed
+python3 scripts/decisions_gate.py                # decisions gate: ok (24 entries)
+```
