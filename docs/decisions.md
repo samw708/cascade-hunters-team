@@ -372,3 +372,52 @@ submittable, which matters because a broken `main` at submission time is a disqu
 **If wrong.** Slight overhead for a 4-person 3-day project. Accepted.
 
 ---
+
+## D-021 — QMC bias from cascade_plot_2 only; solver only for task-3 checks; hu2025 refused
+*2026-12-15 · D · active*
+
+**Context.** `qmc_bias()` needed a reference, D had to decide on overnight `tbg-ipt` runs, and the
+task-3 dataset list mixed STM maps with other observables.
+
+**Decision.** (1) No interior grid-filling with `tbg-ipt`: task 2 uses the 86 shipped cascades.
+Solver time goes only to task-3 mechanism checks, always with `--maxit 200` and `IPT_TERMS=lmf`
+(the shipped grid's mean field): first one validation run on a shipped point (θ = 1.06°, ε = 6,
+w0/w1 = 0.8, 11.6 K) that must reproduce the shipped `.npz`; then the same point at T = 6 K. θ =
+1.12–1.14° is **not** run: `cascade_hunters.params` refuses θ > 1.10° and extrapolating the
+Călugăru tables ourselves would be inventing inputs. (2) Of the 10 CT-QMC files in `theory/qmc/`, only
+`cascade_plot_2` (THF, no strain, 11.6 K, symmetric phase) is compared with IPT; the other 9 are
+listed in `realdata.NOT_COMPARABLE` with the reason. Its IPT twins are `th1.04_xi10_eps6` and
+`th1.06_xi10_eps6`. (3) `hu2025` joins `xiao2026` and `yu2022` as refused (different observable).
+Fitted: `wong2020`, `oh2021`, `choi2021natphys`, `zhang2026` (flagged as spatially averaged). Owner C
+independently uses the same four and leaves out the same three. (4) Wong 2020 Fig. 1 and Oh 2021 are
+both labelled "Device A", but their metadata differ: 1.06° vs 1.13°, 9.48 vs 12.12 V/ν, ~6 K vs
+0.25 K, no strain stated vs 0.4 % heterostrain (`realdata.DEVICE_A`). The consistency check is run,
+and an "inconsistent" result is reported as a finding, not treated as a bug.
+
+**Why.** (1) The grid gaps are odd ε at w0/w1 0.7/0.9, already covered by the |Δε| ≤ 1 tolerance
+and by D-018. A run at θ = 1.05° (QMC #2's exact point) is unnecessary: the 1.04° and 1.06°
+neighbours give identical pinned windows for ν in (0,3) and differ by one grid step (0.1) in (3,4).
+The real data are 0.2–6 K against an 11.6 K grid, so a 6 K run at a shipped point is the cheapest
+direct test of whether temperature changes the windows the fit reads. `--maxit 200`: the kit's
+loader skips any point saved with `converged=False`, so an under-iterated run silently loses
+fillings. (2) QMC #2's U, W1 and J (57.95, 44.03, 16.38 meV) sit between those two grid points
+(57.75/43.09/16.16 and 58.16/44.97/16.61). The other sets differ in model, strain, phase or
+temperature, which IPT cannot represent. (3) `hu2025` is reflectance of a WSe2 sensor vs photon
+energy; its own meta says "This is NOT dI/dV".
+
+Result at the 4 meV pinning rule of `tbg-ipt/checks/lorenzo_compare.py`, total A = A_f + A_c: IPT
+windows are 0.30–0.42 narrower in ν and resets 0.10–0.11 earlier than QMC, while QMC's own ±ν sides
+agree within 0.03. No ε in 4–10 reproduces QMC's width (IPT max 0.48 vs QMC 0.76) and IPT resets move
+0.001 per unit ε, so the bias is **censored**: ε read off real data through IPT is refused as
+*biased*. Same sign and size at 3 and 5 meV. This is a single-point calibration at (1.05°, ε = 6).
+
+**If wrong.** If the bias were smaller at other θ/ε, refusing ε for every real sample discards a
+usable estimate; re-check if a second like-for-like QMC point appears. If the 1.04°/1.06° bracket
+hid structure at 1.05°, the window numbers move by at most one IPT grid step (0.1 in ν), far below the
+0.30–0.42 gap. If the validation run does not reproduce the shipped cascade, every solver result is
+unusable and the T = 6 K run is not launched. If temperature turns out to matter, every task-3 fit
+against the 11.6 K grid carries an unmodelled temperature bias on top of the IPT one. Skipping
+1.12–1.14° means oh2021 stays outside the grid and its θ can only come out at the 1.10° edge. If hu2025
+were usable via its compressibility sawtooth, task 3 loses one sample.
+
+---
