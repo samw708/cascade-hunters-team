@@ -503,3 +503,62 @@ for the write-up; where they disagree on test items is where the risk is.
 **Task 3 caveat.** Both 1.000s come from the generator both methods invert. C's real-data search
 pushes the lever arm to its bound; A's fit currently fails on real scans outright. Neither is a
 validated real-data axis estimate yet.
+
+## 2026-12-15 — 18. Template-free gate axis for real STM maps (ν = ±4 band-insulator dips)
+
+**Decided.** Add `src/ch_team/realaxes.py` as A's real-data axis path, separate from
+`nuisance.fit_axes` (which stays the synthetic path, byte-identical; fit-cache hash still
+`b1451c91ac4f`). It reads the lever arm and CNP off the data alone and refuses panels where it
+cannot. Offered to D and C as an independent check on Task 3 axes; not wired into anyone's
+pipeline. Alternative ruled out: patching `fit_axes` for real data. Its lever arm comes from a
+gate-edge assumption and template scoring through the organisers' `Baseline` (fixed 188-row bias
+grid), and neither transfers (entry 17).
+
+**Method.** Past ν = ±4 the flat bands are full or empty, so zero-bias conductance shows a deep,
+narrow band-insulator dip. With V_g(±4) = v_cnp ± 4 dv + 16 c_nl, the lever arm is
+dv = (V+ − V−)/8 exactly (the quadratic term cancels); v_cnp = (V+ + V−)/2 assumes c_nl = 0. Signal:
+mean dI/dV at |V_b| ≤ 3 mV over the mean at |V_b| ≤ 40 mV, per gate column. Rules: refuse with no
+zero-bias contrast (median ratio < 0.5); edge candidates are local minima < 0.25; a pair must span
+≥ 50 % of the gate range and bracket a CNP dip (< 0.5 within 0.5 ν of its midpoint); deepest pair
+wins. Verdict "supported" needs both edges sharper than 0.25 ν and the CNP dip within 0.25 ν of
+the midpoint, otherwise "provisional".
+
+**Command.** `PYTHONPATH=src python scripts/real_gate_axis.py`; `pytest tests/test_realaxes.py`
+(5 toy-map tests: recovery, c_nl cancellation, descending gate axis, one-sided refusal,
+no-contrast refusal).
+
+**Protocol.** The rules were adjusted while looking at the five dev panels; that is tuning against
+the paper values, and the dev rows are not evidence. The file was then frozen (md5
+`c05ec6f3cfe76f0734d7706bd114f4de`) and the three remaining calibrated panels run **once**. Pass
+criterion fixed beforehand: lever arm within 3 % of the paper (about the ±0.5 V reading accuracy
+of the organisers' calibration), or a refusal with a stated reason; a confident wrong answer fails.
+
+**Metrics.** Lever arm vs the paper's calibration:
+
+| set | panel | verdict | dv fit [V/ν] | paper | error | v_cnp fit / paper [V] |
+|---|---|---|---|---|---|---|
+| dev | wong2020 fig1c_low_res | supported | 9.400 ± 0.225 | 9.480 | −0.8 % | 1.36 / 0.70 |
+| dev | wong2020 fig1c_high_res | refused (hole side only) | — | 9.480 | — | — |
+| dev | oh2021 fig1c | supported | 12.009 ± 0.230 | 12.120 | −0.9 % | 3.72 / 3.50 |
+| dev | choi2021natphys fig4a | provisional | 1.283 ± 0.046 | 1.287 | −0.3 % | 0.36 / 0.27 |
+| dev | zhang2026 fig1b | refused (no contrast, spatially averaged) | — | 2.225 | — | — |
+| **held-out** | wong2020 fig3a (device B, AB site) | provisional | 9.623 ± 0.469 | 9.790 | **−1.7 %** | −2.57 / −1.10 |
+| **held-out** | wong2020 fig3b (9 T) | refused (median ratio 0.42) | — | 9.790 | — | — |
+| **held-out** | oh2021 fig1d (ν ≈ −2..−3 only) | refused (edges out of range) | — | 12.120 | — | — |
+
+Held-out: 3/3 pass; one estimate within 1.7 %, two correct refusals. For comparison on wong2020
+fig1c_low_res: A's synthetic `fit_axes` 13.29 V/ν (+40 %); C's template search 10.90 V/ν (+15 %,
+at its bound, C's log entry 2).
+
+**Failure modes.** (1) Not independent ground truth: the papers' calibrations were probably read
+off these same dips, so agreement shows we reproduce the authors' reading from the data, not that
+either is right. (2) n = 1 held-out estimate; the −1.7 % is one number. (3) v_cnp is off by up to
+1.5 V (0.15 ν) on fig3a because c_nl = 0 is assumed; the CNP dip (−1.50 V) is the better read
+there, and a symmetry fit for c_nl at fixed dv is the obvious next step. (4) Every real lever arm
+reads 0.3-1.7 % *low*: four of four in the same direction, which may be a systematic (dips sit
+just inside the true edges, as clip_gate's columns do in the generator) and is worth one
+sentence in the write-up. (5) Half-width sigmas are a resolution scale, not calibrated.
+
+**Task 3 use.** These lever arms can pin C's `dv_rel_tol` per panel instead of the ±15 % free
+range, which is exactly where C's search absorbed theory mismatch. That hand-off is D's and C's
+to make.
