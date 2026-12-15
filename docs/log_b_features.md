@@ -266,3 +266,47 @@ near-hit, cover2s: *not measured*.
 - hard/mixed is still the worst cell (sym_c 0.132, agree 0.86), as for resets in B-5.
 - Depends on 0 mV being the real Fermi level. A's axis fit (or its profiling over the bias
   axis, D-031) has to remove the offset first on real data; on raw real maps windows may shift.
+
+---
+
+### B-7 · 2026-12-15 · `branch_energies`: read top/bottom where branches appear and fade
+
+**Decision.** A branch is one tooth of the sawtooth, between two resets. Its top is the new
+branch's energy where it first appears (B-5 onset), its bottom the old branch's energy where it
+last shows (B-5 fade). Edge branches cut off by the map are returned with NaN for the missing
+end and `complete=False`. `find_resets` now also returns these energies, plus the switch-column
+versions for comparison.
+
+**Why / alternatives.** Same measurement as the reset position (B-5), so resets and energies
+cannot disagree about where a branch ends. Alternative compared: read energies at the tracker's
+switch columns (`use="switch"`), which in an overlap cuts the old branch short and the new one
+late. Not tried: fitting a curve to each branch and evaluating it at the ends.
+
+**If wrong.** Energies feed task-1 figures and C's vector. On broadened maps the onset/fade
+ends are measured further out than on clean maps (below), so tops/bottoms there would be
+biased outward relative to theory templates.
+
+**Run.** `./.venv/bin/python scripts/b_bench_branches.py --n 40 --seed 7400` (480 items, true
+axes, both readouts from the same `find_resets` call). Known-answer check inline: clean jump →
+bottom −10, top 20 mV exactly; 2-column overlap → bottom −17 (old branch at fade), top 26.5
+(new branch at onset), as specified.
+
+**Numbers.** mV, lower is better. mirror = particle-hole symmetry error (includes any bias
+offset, equally for both); vs_clean = difference from the noise-free render.
+
+| readout | mirror mean (median) | vs_clean mean (median) |
+|---|---|---|
+| switch | 2.25 (0.80) | 1.66 (0.80) |
+| **onset_fade** | **1.31 (0.40)** | **1.59** (0.80) |
+
+Paired per-item mirror, onset_fade − switch: **−1.04 mV [95 % CI −1.21, −0.89]**, n=480.
+Mirror improves in all 12 cells. find_resets 4.01 ms/item. near-hit, cover2s: *not measured*.
+
+**Breaks / Task 3.**
+- vs_clean is **worse** with onset_fade in 3 cells: medium/mixed 2.11 → 2.64, hard/warm-broad
+  1.85 → 2.40, hard/mixed 3.44 → 3.60 mV. Same broadened profiles as B-5's regression, same
+  likely cause (broadening keeps a fading branch above the peak threshold longer). Now seen in
+  two features, so it is worth fixing at the source (`_peaks` threshold) rather than per feature.
+- hard/mixed worst on both metrics (~3–3.6 mV), as in B-5 and B-6.
+- Real maps: energies are only as good as A's bias-axis correction; the mirror check does not
+  exist there.

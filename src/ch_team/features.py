@@ -72,8 +72,7 @@ def _peaks(column, rel_height=0.15, prominence=0.1):
 
 def _follow(didv, bias, col, energy, step, lo, hi):
     """Follow a branch column by column (col += step) while a peak exists in [energy+lo, energy+hi].
-    Returns the last column where the branch was still visible."""
-    last = col
+    Returns (last column where the branch was still visible, its energy there in mV)."""
     while 0 <= col + step < didv.shape[1]:
         rows = _peaks(didv[:, col + step])
         e = bias[rows]
@@ -82,8 +81,7 @@ def _follow(didv, bias, col, energy, step, lo, hi):
             break
         col += step
         energy = e[ok][np.argmin(np.abs(e[ok] - energy))]
-        last = col
-    return last
+    return col, energy
 
 
 def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
@@ -99,19 +97,46 @@ def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
     With no overlap, onset = j+1 and fade = j, so the reset sits between the two columns.
 
     Returns a list of dicts: nu, onset_nu, fade_nu, width (fade - onset, >= 0 when overlapping),
-    jump_mV (new minus old energy at the switch), switch_nu (where the tracker switched).
+    jump_mV (new minus old energy at the switch), top_mV (new branch's energy at its onset),
+    bottom_mV (old branch's energy at its fade), and the B-4 switch-column versions switch_nu,
+    top_switch_mV, bottom_switch_mV for comparison.
     """
     didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
     e = band_energy_per_column(didv, bias)
     out = []
     for j in np.where(np.diff(e) > min_jump)[0]:
         # new branch, walking left: energy goes UP by 0..max_slide per column (small dips allowed)
-        onset = _follow(didv, bias, j + 1, e[j + 1], -1, -up_tol, max_slide)
+        onset, top = _follow(didv, bias, j + 1, e[j + 1], -1, -up_tol, max_slide)
         # old branch, walking right: energy goes DOWN by 0..max_slide per column
-        fade = _follow(didv, bias, j, e[j], +1, -max_slide, up_tol)
+        fade, bottom = _follow(didv, bias, j, e[j], +1, -max_slide, up_tol)
         out.append(dict(nu=(nu[onset] + nu[fade]) / 2, onset_nu=nu[onset], fade_nu=nu[fade],
                         width=nu[fade] - nu[onset], jump_mV=e[j + 1] - e[j],
-                        switch_nu=(nu[j] + nu[j + 1]) / 2))   # B-4 rule, kept for comparison
+                        top_mV=top, bottom_mV=bottom,             # new branch at onset, old at fade
+                        switch_nu=(nu[j] + nu[j + 1]) / 2,        # B-4 rule, kept for comparison
+                        top_switch_mV=e[j + 1], bottom_switch_mV=e[j]))
+    return out
+
+
+def branch_energies(didv, bias, nu, use="onset_fade", **reset_kw):
+    """Branches = teeth of the sawtooth, the stretches between consecutive resets. Log B-7.
+
+    For each branch: top_mV (where it starts, just after a reset), bottom_mV (where it ends, just
+    before the next reset), start_nu / end_nu, drop_mV = top - bottom, complete (bounded by a
+    reset on both sides; edge branches cut off by the end of the map have NaN for the missing end).
+    use="onset_fade" reads the energies where the branches appear / disappear (B-5's onset and
+    fade); use="switch" reads them at the tracker's switch columns (B-4).
+    """
+    r = find_resets(didv, bias, nu, **reset_kw)
+    nu = np.asarray(nu, float)
+    t, b = ("top_mV", "bottom_mV") if use == "onset_fade" else ("top_switch_mV", "bottom_switch_mV")
+    s, f = ("onset_nu", "fade_nu") if use == "onset_fade" else ("switch_nu", "switch_nu")
+    # branch k runs from reset k-1 (its top) to reset k (its bottom); the edges are partial
+    starts = [(nu[0], np.nan)] + [(x[s], x[t]) for x in r]
+    ends = [(x[f], x[b]) for x in r] + [(nu[-1], np.nan)]
+    out = []
+    for (s_nu, top), (e_nu, bottom) in zip(starts, ends):
+        out.append(dict(start_nu=s_nu, end_nu=e_nu, top_mV=top, bottom_mV=bottom,
+                        drop_mV=top - bottom, complete=bool(np.isfinite(top) and np.isfinite(bottom))))
     return out
 
 
