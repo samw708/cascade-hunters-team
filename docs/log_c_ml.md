@@ -435,3 +435,71 @@ key during the test run, and only the cache-key design (D-028) made the provenan
 inverts, with exact particle-hole symmetry. They bound nothing about real samples (see entry 12).
 
 ---
+
+## 2026-12-15 — 17. Paired comparison with C's pipeline; A's fit on real data
+
+**Decided.** Nothing is promoted on this branch. Recorded: on identical fresh items, A's and C's
+pipelines are two independent methods that both reach near-hit 1.000; C leads on exact hits and
+on lever-arm accuracy; seeding C with A's axes changes nothing; A's fit does not yet transfer to
+real data. The merge decision is to be agreed jointly with C (their request) and is not taken here.
+
+**Context.** `origin/c/inference` (`d6e6046`, owner C) turned out to be active, not unassigned as
+the handoff said. It carries its own joint 5-axis template-correlation search, the D-018 rule and
+sigmas. The two pipelines estimate axes independently: A by particle-hole symmetry of the map
+(template-free apart from each template's `nu_max`), C by maximising template correlation.
+
+**Command.**
+- `PYTHONPATH=src python scripts/ac_export.py --per-cell 33 --seed 9801 --out runs/ac_9801.json` (a/axis-fit, fit hash `b1451c91ac4f`; bank 9801 fitted cold, 396 items in 265 s, `nuisance.py` md5 unchanged over the run)
+- `PYTHONPATH=$HOME/ch-c-inference/src python scripts/ac_run_c.py runs/ac_9801.json` (read-only worktree of `origin/c/inference` at `d6e6046`; every map hash checked against phase 1)
+- `PYTHONPATH=$HOME/ch-c-inference/src python scripts/ac_axes.py runs/ac_9801.json`
+- A's `fit_axes` on `wong2020/fig1c_low_res` and `oh2021/fig1c` (inline; to be promoted to a script with the Task 3 work)
+
+**Reading rule (written before the run).** A's axes earn a place in C's pipeline only if C fed A's
+axes beats C alone by >= +2 net near-hit items with no (level, profile) cell at <= -2. Exact hits
+and cover2s are reported, not decisive.
+
+**Metrics.** Seed 9801, n = 396 (33 per level x profile cell), identical items in every arm:
+
+| arm | near e/m/h | weighted | exact e/m/h | cover2s | s/item |
+|---|---|---|---|---|---|
+| A (shipped: margin 0.0225, T = 0) | 1.000 / 1.000 / 1.000 | **1.000** | 0.917 / 0.962 / 0.947 | — | ~1 fit + 0.04 |
+| C alone (`infer(pe)`) | 1.000 / 1.000 / 1.000 | **1.000** | 0.985 / 1.000 / 0.970 | 1.000 | 1.09 |
+| C fed A's axes | 1.000 / 1.000 / 1.000 | 1.000 | 0.985 / 1.000 / 0.970 | 1.000 | 1.08 |
+| C fed true axes (ceiling) | 1.000 / 1.000 / 1.000 | 1.000 | 0.992 / 1.000 / 0.970 | 1.000 | 1.06 |
+
+Paired vs C alone: A near +0, exact **−17**; C+A near +0, exact +0; C+true near +0, exact +1.
+Zero near misses in all 12 cells for every arm. Reading: **A's axes do not measurably help C.**
+Even true axes buy C one exact hit, so C's axis search is at its ceiling on this generator.
+
+*Axis recovery*, median |recovered − true| (all / hard), share of items where A is closer:
+
+| field | A | C | A hard | C hard | A closer |
+|---|---|---|---|---|---|
+| v_cnp [V] | 0.0102 | 0.0151 | 0.0110 | 0.0184 | 57 % |
+| dv_per_nu [V/ν] | 0.1053 | **0.0306** | 0.1053 | **0.0203** | 16 % |
+| c_nl [V/ν²] | 0.0024 | 0.0021 | 0.0021 | 0.0026 | 47 % |
+| de0 [meV] | 0.0200 | 0.0235 | 0.0205 | 0.0378 | 61 % |
+| gamma_tip [meV/ν] | 0.1651 | 0.0334 | 0.3205 | 0.0320 | 22 % |
+
+A's gamma_tip is not an estimate by design (it is profiled at match time, D-031), so that row
+does not count against A. On the lever arm, the parameter that matters most, C is ~3-5x closer.
+
+*Real data, A's `fit_axes`:* `wong2020/fig1c_low_res` gives v_cnp +2.91 V, dv **13.29 V/ν**,
+gamma +3.00 (at its bound), against the paper's calibration V_g_cnp 0.7 V, 9.48 V/ν (reading
+accuracy ~0.5 V). C's log reports 10.90 V/ν on the same panel (at its +15 % bound). `oh2021/fig1c`
+**crashes** (IndexError: a 188-row bias grid is assumed; the panel has 160).
+
+**Failure modes.** (1) `edge_scale` seeds the lever arm from the gate span on the assumption that
+the gate edges sit near ν = ±4. That holds only because the organisers' generator clips there;
+wong2020's ±50 V span gives 50/3.8 ≈ 13.2, which is what A returned. This is a synthetic-only
+shortcut in A's method. (2) A hard-coded bias-grid size. (3) Every arm is at near-hit ceiling, so
+synthetic banks can no longer rank the methods on the score; only exact hits, sigma and real data
+discriminate. (4) The comparison uses C's code as of `d6e6046` only.
+
+**Two independent methods.** The methods share nothing but the theory templates (A uses only their
+`nu_max`) and agree on near-hit for 396/396 fresh items. That agreement is the robustness argument
+for the write-up; where they disagree on test items is where the risk is.
+
+**Task 3 caveat.** Both 1.000s come from the generator both methods invert. C's real-data search
+pushes the lever arm to its bound; A's fit currently fails on real scans outright. Neither is a
+validated real-data axis estimate yet.

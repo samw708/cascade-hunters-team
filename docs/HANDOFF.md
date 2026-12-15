@@ -274,3 +274,37 @@ calibration with a pre-registered choice rule on seed 7701.
 **It has not been reviewed or committed.** Read it before trusting its output, and **never commit
 with `git add -A`** in this tree — use explicit paths, or you will commit someone else's unreviewed
 work under Samuel's name.
+
+---
+
+## 12. State at end of 2026-12-15 (supersedes §5, §6 and the team state in §8)
+
+**Done on `a/axis-fit` (pushed to origin at `4383936`).** §6.1 margin (D-033), §6.2 fresh confirm,
+§6.3 submission path, §6.4 D-018 rule built and shipped at T = 0 (D-034). Lab log entries 15-17.
+
+**The team is not unassigned.** §8 was wrong by the time it was written. Origin has `b/features`
+(B: features, Task 1 figures, a first look at real STM), `c/inference` (C: its own full pipeline
+with a joint 5-axis search, D-018, sigmas), `d/realdata-setup` (D: `realdata.py`, QMC bias, D-021
+and D-022 on their branch). All four branches fork from `main` at `9d51641` (D-020).
+
+**Paired comparison with C (log entry 17, seed 9801).** Both pipelines 1.000 near-hit on 396 fresh
+items. C leads on exact hits (+17 items) and on lever-arm recovery (~3-5x), and emits calibrated-
+looking sigmas. Seeding C with A's axes changes nothing. Recommendation sent to C: C's pipeline
+produces the submission; A's `inference.py` and `make_submission.py` changes yield to C's at merge;
+A's fit stays as the independent cross-check.
+
+**A's fit fails on real data.** `edge_scale` assumes the gate edges sit near ν = ±4 (true only for
+the organisers' clipped generator), and a 188-row bias grid is hard-coded. wong2020 returns 13.29
+V/ν against the paper's 9.48; oh2021 crashes. Fix both before claiming anything for Task 3.
+
+**Merge blocker: decision ids.** D's branch has its own D-021 and D-022; ours has D-021..D-034. The
+gate requires contiguous ids. Proposed rule: whoever merges to `main` first keeps their numbers;
+every later branch renumbers its new entries to follow `main`'s last id before merging. If A goes
+first, D's two become D-035 and D-036 (25 references in 4 files on their branch, against 86 in 9 on
+ours). Not yet agreed.
+
+**Next for A.** (1) Agree the merge order and the decision entry with C and D. (2) Make the axis
+fit real-data-safe: no gate-edge assumption, no fixed grid size; then compare against the paper
+calibrations (wong2020 9.48 V/ν, oh2021 12.12 V/ν). This is where a template-free axis fit has a
+reason to exist: C's template-driven search absorbs theory mismatch into the lever arm. (3)
+Compare A's and C's test CSVs item by item; disagreements mark the risky items.
