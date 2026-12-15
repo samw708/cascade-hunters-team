@@ -231,5 +231,15 @@ def from_pseudo(pe, axes=None) -> Features:
 
 
 def from_theory(name, axes=None) -> Features:
-    """Features of a grid cascade, rendered through the forward model with no distortion."""
-    raise NotImplementedError("B: render a theory cascade and extract the same vector")
+    """Features of a grid cascade, rendered through the forward model with no distortion.
+
+    Renders with nuisance_off() and no noise on the same grid the pseudo-experiments use, then
+    goes through from_pseudo, so theory and experiment are measured by identical code. With the
+    default axes the gate->nu map is exact for an undistorted render (checked: max error 0.0).
+    """
+    import cascade_hunters as ch
+    from cascade_hunters.forward import make_pseudo, nuisance_off, Grid
+    from .simulate import GRID, MAX_NU_GAP
+    pe = make_pseudo(ch.load_theory(name), nuisance_off(), Grid.like(GRID),
+                     np.random.default_rng(0), max_nu_gap=MAX_NU_GAP, noise=False)
+    return from_pseudo(pe, axes)

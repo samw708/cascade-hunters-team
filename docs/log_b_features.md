@@ -391,3 +391,31 @@ and hard/mixed).
 **Breaks / Task 3.** Real data (`wong2020`, `oh2021`, `choi2021natphys`) is untested with any B
 feature so far. Real maps are only approximately mirror symmetric (D-023), so B's sym checks do
 not carry over; RESET_CENTRES come from IPT theory and may not fit real resets (B-8).
+
+---
+
+### B-10 · 2026-12-15 · `from_theory()`: render undistorted, then the same code as experiments
+
+**Decision.** `from_theory(name)` renders the theory cascade with `nuisance_off()`, no noise, on
+the pseudo-experiment grid, and passes it through `from_pseudo`, so theory and experiment
+features come from one code path.
+
+**Why / alternatives.** Task 1 compares experiment and theory side by side; any difference in
+how the two are measured would show up as a fake physical difference. Alternative not taken:
+reading features off the raw `TheoryCascade` arrays (finer ν and energy grid, but a different
+input shape and resolution from every experiment).
+
+**If wrong.** The render is IPT through the organisers' forward model at their grid
+resolution; anything the forward model smooths away is invisible in both. Fine for comparing
+to pseudo-experiments; for real data (Task 3) it is "theory as the instrument would see it",
+which is what the figure should say.
+
+**Run.** Inline: `from_theory` on all 86 cascades from `ch.theory_index()`; seed 0 for the
+(noise-free) render. Default axes reproduce the true ν of an undistorted render exactly (max
+error 0.0).
+
+**Numbers.** 86/86 give 46 entries; 20.9 ms/cascade; deterministic (repeat call identical);
+collisions dropped 3 resets, 4 windows over 86 cascades. Easy/noisy-tip seed 7002 vs its own
+cascade: reset-ν slots differ by 0.000. near-hit, cover2s: *not measured* (n/a, B-9).
+
+**Breaks / Task 3.** None seen on synthetic data. Real-sample comparison untested.
