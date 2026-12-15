@@ -71,6 +71,8 @@ cores, CPU-bound numba. D launches those on day 1 or not at all.
 1. CSV: one row per test item — `id, theta, eps, w0w1` (+ optional `*_sigma`).
 2. **A public repo link that reproduces it** — required, not optional. A late repo is a
    disqualified submission, not a lower score. Leave day-3 afternoon empty.
+   > ⚠️ This repo is **private** while we work. It must be flipped before submitting:
+   > `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
 3. Task 1 and task 3 writeups in `docs/`.
 
 ## Timeline
