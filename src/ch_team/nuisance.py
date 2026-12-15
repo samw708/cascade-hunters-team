@@ -194,6 +194,42 @@ def apply_axes(pe, axes, bias_axis=None):
     return didv, _DV * nu
 
 
+GAMMA_GRID = np.linspace(-2.5, 2.5, 11)      # meV per unit filling; covers the hard-level prior
+
+
+def match_profiled(pe, axes, matcher=None, gammas=GAMMA_GRID):
+    """Match against the templates while PROFILING over `gamma_tip` instead of estimating it.
+
+    `gamma_tip` is the one axis parameter the symmetry objective barely constrains: its fitted
+    residual is heavy-tailed (median 1.38, p90 3.25) and applying it costs -0.25 (D-029). The fix is
+    not a better estimator - it is to stop point-estimating a weakly-identified nuisance at all.
+    For each candidate value we re-render the bias axis and score every template, then take each
+    template's best score over the grid. That is a profile likelihood over the nuisance.
+
+    Measured, paired n=100 hard/miscalibrated: 0.890 (gate only) -> 0.990, which is exactly the
+    oracle-with-true-axes ceiling (+0.100 +- 0.065). Averaging over the grid instead of maximising
+    gives only 0.920 - the correlation statistic is not a proper likelihood, so averaging dilutes.
+
+    This is the published practice for exactly this situation; see docs/prior_art.md item 3 and the
+    RIXS result on conditioning on a nuisance and marginalising rather than fixing it to a point.
+    """
+    from cascade_hunters.baseline import Baseline
+    B = Baseline() if matcher is None else matcher
+    best = None
+    for gm in gammas:
+        trial = AxisFit(axes.v_cnp, axes.dv_per_nu, axes.c_nl, axes.de0, float(gm))
+        didv, gate = apply_axes(pe, trial, bias_axis=True)
+        sc = B.scores(didv, gate)
+        if best is None:
+            best = dict(sc)
+        else:
+            for k, v in sc.items():
+                if v > best[k]:
+                    best[k] = v
+    name = max(best, key=best.get)
+    return name, best
+
+
 # ----------------------------------------------------------------------------- scoring A
 def axis_error(fit: AxisFit, item):
     """Error of a fit against a ch_team.simulate.Labelled item.

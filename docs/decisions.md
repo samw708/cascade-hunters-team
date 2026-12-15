@@ -469,7 +469,7 @@ of this entry.
 ---
 
 ## D-025 — Ship the gate-axis correction only; bias axis gated off
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-031*
 
 **Context.** `fit_axes` recovers five parameters. Applying all of them regressed the score.
 
@@ -556,7 +556,7 @@ symptom would be an impossible result, so check the key before theorising.
 ---
 
 ## D-029 — `gamma_tip` must reach sigma <= 0.4 meV per filling to be worth applying
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-031*
 
 **Context.** D-025 gated the bias axis off but left +0.12 near-hit unclaimed. Before trying to
 improve the estimator, establish what accuracy would actually pay — the discipline D-024 demands.
@@ -619,5 +619,46 @@ people's remaining two days and must be communicated, not just logged.
 
 **If wrong.** If `gamma_tip` proves unreachable, we finish at ~0.89 on the hard tier with spare
 capacity that should then go to the task-3 argument, where the panel prizes are decided.
+
+---
+## D-031 — Profile over `gamma_tip`; do not estimate it
+*2026-12-15 · Samuel · active*
+
+Supersedes D-025 and D-029.
+
+**Context.** D-025 gated the bias axis off because the fitted `gamma_tip` destroyed the result;
+D-029 then set an accuracy bar (sigma <= 0.4) for turning it back on, which the fit missed by 3x
+with 33 % of items in the actively destructive zone. Both treated this as an estimation problem.
+
+**Decision.** Stop estimating `gamma_tip`. `match_profiled()` scans an 11-point grid over
+[−2.5, 2.5] meV per unit filling, re-rendering the bias axis and scoring all 86 templates at each
+value, and keeps each template's best score — a profile likelihood over the nuisance.
+
+**Why.** Paired, n = 100 hard/miscalibrated, identical items, against the gate-only champion:
+
+| arm | near | paired Δ |
+|---|---|---|
+| fit, gate only (champion) | 0.890 | — |
+| **fit + profiled `gamma_tip`** | **0.990** | **+0.100 ± 0.065** |
+| fit + marginalised (mean over grid) | 0.920 | +0.030 ± 0.044 |
+| oracle, true axes, all five | 0.990 | +0.100 ± 0.065 |
+
+Profiling reaches the oracle ceiling exactly. The whole +0.12 of bias-axis headroom is recovered
+without identifying `gamma_tip` at all, because the templates constrain the energy axis far better
+than the symmetry residual does — the same move that fixed `dv_per_nu` in D-021. Maximising beats
+averaging (0.990 vs 0.920) because the correlation statistic is not a proper likelihood, so
+averaging dilutes the peak.
+
+**Provenance.** This is `docs/prior_art.md` item 3, which we had drifted from: *"marginalise over
+`AxisFit` with its sigma rather than correcting by a point estimate"*. The RIXS work conditions on
+the instrumental nuisance and integrates it out precisely to stop it absorbing model error, and our
+`gamma_tip` failure was that warning playing out. Recording plainly: the point-estimate architecture
+was the wrong default for a weakly-identified parameter, and the measured evidence that the *gate*
+point estimate works (0.890 vs oracle 0.870) does not generalise to parameters the objective cannot
+see.
+
+**If wrong.** The grid could miss values outside ±2.5, or 11 points could be too coarse — both
+checkable by widening and refining and re-running the same paired study. Cost is 11 matcher passes
+per item, still milliseconds.
 
 ---
