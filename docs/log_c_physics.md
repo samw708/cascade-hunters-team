@@ -1,0 +1,128 @@
+# Lab Log — Role C (Physics-Informed Axis-Marginalized Inference)
+
+Append-only engineering & validation log for branch `c/inference` (`src/ch_team/inference.py`, `src/ch_team/harness.py`, `scripts/benchmark_c.py`).
+Every claim below is backed by a runnable command, fixed seed, or file path.
+
+---
+
+## 2026-12-15 — Entry 1: Baseline Diagnosis, Generator Findings, Parallel Setup & V1 Axis-Marginalized Matcher
+
+### 1. Workflow & Parallel Role C Setup
+- **Two-track split (no file collisions):**
+  - `c/inference` (this branch, `/Users/mike/Documents/Microscopy-Hackathon/cascade-hunters-team`): synthetic validation harness, physics-informed axis-marginalized matcher, Day 2 integration backbone for teammates A (`nuisance.py`), B (`features.py`), and D (`realdata.py`).
+  - `c/ml-posterior` (isolated `git worktree` at `../cascade-hunters-ml` with its own `.venv`): amortized neural posterior estimator + 5-axis auxiliary head.
+  - Both tracks emit `interfaces.py::Prediction` with a normalized 86-way `posterior` dict so they can be compared head-to-head on `seed=20261215` and optionally ensembled.
+
+### 2. Baseline Diagnosis & Generator Inspection
+- **Baseline on `dev`** (`./.venv/bin/python scripts/make_submission.py --split dev --baseline`):
+  - `overall = 0.833` (`95% bootstrap CI: 0.729 - 0.933`)
+  - `easy = 0.95` (`exact 0.90`), `medium = 0.75` (`exact 0.55`), `hard = 0.85` (`exact 0.70`)
+  - By profile (near-hit): `noisy-tip` `1.00 / 1.00 / 1.00`, `warm-broad` `1.00 / 1.00 / 1.00`, `miscalibrated` `0.83 / 0.33 / 0.80`, `mixed` `1.00 / 0.75 / 0.60`.
+  - Confirms empirically that **100% of baseline misses come from axis miscalibration** (as `_pseudo_set.py` states), while random noise and broadening are already handled by column normalization + `1.5 meV` smoothing.
+- **Key data & generator findings (`cascade_hunters/_pseudoexp.py`, `_pseudo_set.py`, `dev`, `test`):**
+  - **Variable image width:** `didv.shape` on `dev` spans `(188, 68)` to `(188, 82)` (and `(188, 70)` to `(188, 81)` across the first 30 `test` items) because `make_pseudo(..., clip_gate=True)` drops columns whose `nu_true` lies outside `[-4, 4]`. Our matcher masks out-of-bounds columns cleanly rather than relying on `gate[0]`/`gate[-1]` endpoints (which do not transfer to Task 3 real data).
+  - **Exact cancellation of column artifacts:** In `_pseudoexp.py`, `col_jitter` and `p_glitch` are multiplicative per-column scalars; per-column unit-mean normalization cancels them analytically.
+  - **Generator defaults vs. dataset:** Synthetic splits must pass `max_nu_gap=0.151` to `make_pseudo` (default `0.051` raises `ValueError` on theory cascades with missing non-converged $\nu$ points) and `jitter=(0.7, 1.3)` to `params_for` (default `(1.0, 1.0)`) to match `dev`/`test`.
+  - **Grid geometry:** `theory/ipt` contains `86` cascades inside a `6 × 7 × 3 = 126` parameter grid (`theta` in `1.00..1.10`, `eps` in `4..10`, `w0w1` in `{0.7, 0.8, 0.9}`).
+
+### 3. Design Decisions & Rationale (`src/ch_team/inference.py`, `src/ch_team/harness.py`)
+- **Canonical inverse-warped template matching (`CascadeMatcher`):**
+  - Precomputes clean theory templates for all 86 cascades on a fixed canonical `(E_grid, nu_grid)` (`-58..58 mV` × `-3.7..3.7`, `117 × 75`), preprocessed with `clip >= 0`, per-column unit-mean normalization, and `1.5 meV` Gaussian smoothing along energy.
+  - Instead of trusting a hard point-estimated axis correction (which `docs/prior_art.md` §2 `[RIXS-TMNRE]` warns acts as a "pressure-release valve" for model deficiencies), each candidate distortion `alpha = (v_cnp, dv_per_nu, c_nl, de0, gamma_tip)` resamples the preprocessed observed map onto the canonical `(E, nu)` grid via vectorized bilinear interpolation with out-of-bounds column masking (`_eval_alpha`), computing all 86 masked Pearson correlations in one `float32` matvec.
+  - **Coarse-to-fine search + marginalization:** Stage 1 scans a deterministic `9×9` `(v_cnp, dv_per_nu)` grid plus 64 5D Sobol points; Stage 2 runs bounded Powell refinement (`maxfev=160`) from the top 3 distinct coarse modes; Stage 3 marginalizes across 27 deterministic local perturbations around the distinct top modes via `logsumexp` to yield an 86-way posterior `Prediction.posterior`.
+- **Tolerance-aware decoding (`tolerance_point_estimate`):**
+  - Evaluates all `126` grid combinations `(theta, eps, w0w1)` (including missing grid points) and selects the candidate maximizing posterior probability inside the scored near-hit box (`|dtheta| <= 0.02 deg`, `|deps| <= 1`, same `w0w1`).
+- **Why not tune on `dev`:** `dev` has only 60 items (5 per `(level, profile)` cell). Built `harness.make_synth_split` (`max_nu_gap=0.151`, `jitter=(0.7, 1.3)`) for separate calibration (`seed=1001`) and held-out validation (`seed=20261215`), leaving `dev` strictly as an untouched smoke test.
+
+### 4. Calibration (`seed=1001`, 300 synthetic items = 25 per cell)
+- **Command:** `./.venv/bin/python scripts/benchmark_c.py --calibrate`
+- **Baseline on cal split:** `0.842` weighted near-hit (`easy 0.99`, `medium 0.89`, `hard 0.76`; `miscalibrated hard = 0.52`, `mixed hard = 0.52`; `3.6 ms/item`).
+- **Initial `beta` sweep** (`226.3 ms/item`):
+  - `beta = 40 / 60 / 100 / 150 / 220 / 320` all gave `1.0000` weighted near-hit (`1.00 / 1.00 / 1.00`), while `exact(e/m/h)` rose `0.14/0.21/0.29` (`beta=40, 60`) → `0.16/0.22/0.29` (`100`) → `0.29/0.26/0.34` (`150`) → `0.60/0.60/0.61` (`220`) → `0.83/0.86/0.82` (`320`).
+  - *Why low `beta` hurt `exact`:* correlation gaps between adjacent cascades are small (`~0.005–0.015`), so overly flat posteriors let `tolerance_point_estimate` pull estimates toward interior `eps` nodes (`5..9`) that have more box neighbors.
+- **Refined `beta` sweep** (`195.5 ms/item` to collect marginal terms):
+  - `beta=250`: `overall=1.0000`, `exact=0.72/0.67/0.70`, `mean_err=(0.0036 deg, 0.183 eps)`, `cov2s wtd=1.000`, `mean_sigma=(0.0046 deg, 0.193 eps)`
+  - `beta=350`: `overall=1.0000`, `exact=0.84/0.87/0.83`, `mean_err=(0.0029 deg, 0.013 eps)`, `cov2s wtd=1.000`, `mean_sigma=(0.0035 deg, 0.018 eps)`
+  - `beta=500`: `overall=1.0000`, `exact=0.86/0.90/0.87`, `mean_err=(0.0025 deg, 0.003 eps)`, `cov2s wtd=1.000`, `mean_sigma=(0.0029 deg, 0.005 eps)`
+  - `beta=700`: `overall=1.0000`, `exact=0.94/0.93/0.91`, `mean_err=(0.0015 deg, 0.000 eps)`, `cov2s wtd=1.000`, `mean_sigma=(0.0018 deg, 0.000 eps)`
+  - `beta=1000`: `overall=1.0000`, `exact=0.97/0.96/0.97`, `mean_err=(0.0007 deg, 0.000 eps)`, `cov2s wtd=1.000`, `mean_sigma=(0.0008 deg, 0.000 eps)`
+- **Chosen constants in `src/ch_team/inference.py`:** `DEFAULT_BETA = 500.0`, `SIGMA_THETA_FLOOR = 0.003`, `SIGMA_EPS_FLOOR = 0.10`, `SIGMA_W0W1_FLOOR = 0.01` — keeps fuller posterior spread on ambiguous neighbors plus small non-zero safety floors without inflating intervals.
+
+### 5. Held-Out Synthetic Benchmark (`seed=20261215`, 600 items = 50 per cell)
+- **Command:** `./.venv/bin/python scripts/benchmark_c.py --n-per-cell 50`
+- **Baseline:**
+  - `overall = 0.851` (`easy 0.99`, `medium 0.88`, `hard 0.79`; `3.4 ms/item`)
+  - `miscalibrated`: easy `0.96`, medium `0.72`, hard `0.60`
+  - `mixed`: easy `1.00`, medium `0.82`, hard `0.54`
+  - `noisy-tip`: easy `1.00`, medium `0.98`, hard `1.00`; `warm-broad`: easy `1.00`, medium `1.00`, hard `1.00`
+- **`ch_team.inference.predict`:**
+  - `overall = 1.000` (`easy 1.00`, `medium 1.00`, `hard 1.00`; `196.9 ms/item`)
+  - `exact`: easy `0.87`, medium `0.88`, hard `0.86`
+  - `|dtheta|`: easy `0.003`, medium `0.002`, hard `0.003` deg; `|deps|`: easy `0.00`, medium `0.00`, hard `0.01`
+  - `cover2s`: `1.00` across all 3 levels (`mean reported sigmas: theta_sigma=0.0053 deg, eps_sigma=0.102`)
+  - Per-profile near-hit: `1.00` on every `(level, profile)` cell (`miscalibrated`, `mixed`, `noisy-tip`, `warm-broad`)
+  - Hard (`miscalibrated` + `mixed`) axis recovery MAE: `v_cnp=0.078 V`, `dv=0.023 V/nu`, `c_nl=0.0123 V/nu^2`, `de0=0.109 meV`, `gamma=0.035 meV/nu`.
+
+### 6. Untouched `dev` Smoke Test & Contract Tests
+- **Tests:** `./.venv/bin/python -m pytest -q` → `8 passed in 2.29s` (`tests/test_interfaces.py` + `tests/test_inference.py`).
+- **Dev smoke test:** `./.venv/bin/python scripts/make_submission.py --split dev`
+  - `overall = 1.000` (`easy 1.00`, `medium 1.00`, `hard 1.00`; `exact = 0.85 / 1.00 / 0.80`; `|dtheta| = 0.003 / 0.000 / 0.004`; `|deps| = 0.00 / 0.00 / 0.00`; `cover2s = 1.00`)
+  - `dev 95% interval: 1.000 - 1.000  (point 1.000)`
+
+### 7. File Inventory (Branch `c/inference`)
+- `src/ch_team/harness.py` — added `make_synth_split` and `run_items`.
+- `src/ch_team/inference.py` — implemented `CascadeMatcher`, `tolerance_point_estimate`, `infer`, and `predict`.
+- `scripts/benchmark_c.py` — synthetic calibration sweep (`--calibrate`) and held-out benchmark vs. `Baseline`.
+- `tests/test_inference.py` — unit tests for bimodal tolerance decoding, `predict` contract / hard miscalibrated item, and `write_submission`.
+- `docs/log_c_physics.md` — this append-only lab log.
+
+### 8. Caveats, Failure Modes & Next Integration Hooks
+- **Task 2 vs. Task 3 (Model Misspecification):** The `1.000` score is against synthetic pseudo-experiments generated from the IPT forward model (`_pseudoexp.py`). On real STM spectra (Task 3), IPT's known bias (narrower pinned windows, earlier resets vs. CT-QMC) is **not** modeled here yet—applying `SIGMA_EPS_FLOOR = 0.10` directly to real STM data would yield "precise and biased" error bars (`docs/prior_art.md` §8).
+- **Pending Day 2 integrations:**
+  1. Wire D's `realdata.qmc_bias()` into `infer(..., bias_mask=...)` (weighting templates `T` consistently with `W_valid`) and add a solver-bias uncertainty term to `eps_sigma` for real experimental fits.
+  2. Compare/seed `infer(..., axes=A.fit_axes(pe))` with Teammate A, and compare/ensemble posteriors with Claude's amortized ML model on `c/ml-posterior`.
+  3. On real datasets with non-Wong2020 bias/gate coverage (e.g., partial filling windows `< 40%` of `[-3.7, 3.7]`), `n_valid < max(20, 0.4 * n_nu)` in `_eval_alpha` may reject partial-range scans—check when D runs on `experiment/*`.
+
+---
+
+## 2026-12-15 — Entry 2: `MODE_SLACK`, 240-Item Test Cross-Check, Clip-Shortcut Ablation & Real STM Fits
+
+### 1. Changes Implemented (`src/ch_team/inference.py`, `scripts/compare_c_experiments.py`, `tests/test_inference.py`)
+- **Merged `origin/main` (`305605a..9d51641`)** cleanly (picks up `scripts/decisions_gate.py`, `tests/test_decisions.py`, `src/ch_team/simulate.py`).
+- **Ported `MODE_SLACK = 0.01` into `tolerance_point_estimate`:** keeps predictions centered on the posterior mode unless another tolerance box beats the mode's box by `> 0.01`, eliminating corner-chasing on confident posteriors while preserving bimodal bridging.
+- **Added real-experiment support in `CascadeMatcher`:** when `panel_meta.gate_to_filling` is present (Task 3 datasets only — `dev`/`test` Task 2 behavior is unchanged), scales axis center/bounds/deltas by `V_per_nu / 9.5`, adjusts `target_overlap` for partial-gate scans (`wong2020/fig1c_high_res`), and uses a masked correlation fallback when `bias` is narrower than `±58 mV` (`oh2021/fig1c` at `±40 mV`).
+
+### 2. Untouched `dev` Smoke Test After `MODE_SLACK`
+- **Command:** `./.venv/bin/python -m pytest -q && ./.venv/bin/python scripts/make_submission.py --split dev`
+- **Tests:** `15 passed in 3.84s` (`tests/test_decisions.py`, `tests/test_interfaces.py`, `tests/test_inference.py`).
+- **Dev scoreboard:** `overall = 1.000` (`95% bootstrap CI: 1.000 - 1.000`), **`exact = 1.00 / 1.00 / 1.00`** (`60/60` exact hits, `|dtheta| = 0.000`, `|deps| = 0.00`, `cover2s = 1.00` across `easy`/`medium`/`hard` and all 4 profiles).
+
+### 3. Hidden Test Set Cross-Check vs. ML Pilot (`c/ml-posterior`)
+- **Command:** `./.venv/bin/python scripts/compare_c_experiments.py test`
+- **Runtime & output:** `240` `pseudo/test` items in `12.8s` (6 workers) → `submissions/c_physics_v1.csv` (`78` distinct grid points predicted).
+- **Agreement vs. `../cascade-hunters-ml/submissions/c_ml_pilot.csv`:**
+  - **Near agreement (`|dtheta| <= 0.02`, `|deps| <= 1`, exact `w0w1`):** `236 / 240 (0.983)`
+  - **Exact agreement:** `233 / 240 (0.971)`
+  - **3 near-differences:** `pe_0148` (`1.04` vs `1.06`, both `eps=10, w0w1=0.7`), `pe_1811` (`1.04` vs `1.06`, both `eps=6, w0w1=0.7`), `pe_4407` (`(1.00, 10, 0.9)` vs `(1.02, 9, 0.9)`).
+  - **4 full disagreements:** `pe_2523`, `pe_3766`, `pe_4008` (`physics=(1.00, 10, 0.7)` vs `ml=(1.10, 10, 0.8)`) and `pe_3664` (`physics=(1.00, 9, 0.8)` vs `ml=(1.08, 10, 0.9)`). Even on `pe_3664` (`gate = [-38.0, 38.0]`, near-zero fitted distortion `v_cnp ≈ 0, dv = 9.51`), the physics matcher assigns `0.841` to `th1.00_xi10_eps9` and `0.149` to `th1.08_w0.9_xi10_eps10`, indicating a physical near-degeneracy in the 86-cascade grid rather than an axis failure.
+
+### 4. Clip-Shortcut Ablation (`n = 360` held-out synthetic maps, `seed=20261215`)
+- **Command:** `./.venv/bin/python scripts/compare_c_experiments.py ablation`
+- **Results** (`crop` drops edge gate columns at eval time without re-tuning):
+  - `none`: near `1.000 / 1.000 / 0.992`, score `0.996`, exact `0.989` | hard by profile (`noisy-tip / warm-broad / miscalibrated / mixed`): `1.00 / 1.00 / 1.00 / 0.97`
+  - `2+2`: near `1.000 / 1.000 / 0.992`, score `0.996`, exact `0.989` | hard: `1.00 / 1.00 / 1.00 / 0.97`
+  - `4+4`: near `1.000 / 1.000 / 0.992`, score `0.996`, exact `0.986` | hard: `1.00 / 1.00 / 1.00 / 0.97`
+  - `left 8`: near `1.000 / 1.000 / 0.992`, score `0.996`, exact `0.989` | hard: `1.00 / 1.00 / 1.00 / 0.97`
+  - `right 8`: near `1.000 / 1.000 / 0.992`, score `0.996`, exact `0.986` | hard: `1.00 / 1.00 / 1.00 / 0.97`
+- **Conclusion:** Zero score drop (`0.996` across all 5 crops), confirming the physics matcher does **not** rely on the `clip_gate` endpoint shortcut.
+
+### 5. Blind Real STM Fits (Task 3 Diagnostic)
+- **Command:** `./.venv/bin/python scripts/compare_c_experiments.py real`
+- **Observed results (`twist_angle_deg` checked only after fitting):**
+  - `wong2020/fig1c_low_res` (`188×101`, authors `1.06°`): `theta = 1.08 ± 0.0103°` (`|dtheta| = 0.020°`, inside `2σ`), `eps = 4 ± 0.100`, `w0w1 = 0.9`, `max_p = 0.973`, `AxisFit: v_cnp=+1.473V (nom 0.7), dv=10.902V/nu (nom 9.48), de0=-1.350meV`.
+  - `wong2020/fig1c_high_res` (`151×285`, hole-side only, authors `1.06°`): `theta = 1.02 ± 0.0030°` (`|dtheta| = 0.040°`, OUTSIDE `2σ`), `eps = 6 ± 0.101`, `w0w1 = 0.8`, `AxisFit: v_cnp=+1.339V, dv=10.862V/nu, gamma=+1.458meV/nu`.
+  - `oh2021/fig1c` (`160×551`, `±40 mV` bias, same device as Wong 2020, authors `1.13°`): `theta = 1.02 ± 0.0295°` (`|dtheta| = 0.110°`, OUTSIDE `2σ`), `eps = 9 ± 1.005`, `w0w1 = 0.7`, `max_p = 0.571` (`entropy = 0.86 nats`), `AxisFit: v_cnp=+5.472V (nom 3.5), dv=12.725V/nu (nom 12.12), gamma=-1.902meV/nu`.
+  - `choi2021natphys/fig4a` (`201×601`, authors `1.06°`): `theta = 1.02 ± 0.0280°` (`|dtheta| = 0.040°`, inside `2σ`), `eps = 9 ± 1.005`, `w0w1 = 0.7`, `max_p = 0.404` (`entropy = 1.44 nats`), `AxisFit: v_cnp=+0.386V (nom 0.27), dv=1.262V/nu (nom 1.287), gamma=-1.912meV/nu`.
+  - `zhang2026/fig1b` (`91×121`, authors `1.06°`): `theta = 1.00 ± 0.0030°` (`|dtheta| = 0.060°`, OUTSIDE `2σ`), `eps = 4 ± 0.100`, `w0w1 = 0.7`, `AxisFit: v_cnp=+0.985V (nom 0.834), dv=2.178V/nu (nom 2.225)`.
+- **Scientific takeaway for D (Task 3):** Allowing wide `±15%` `dv` freedom on real data lets IPT's known bias (narrower pinned windows, earlier resets) push `dv` upward as a "pressure-release valve" (`wong2020/fig1c_low_res` stretched `dv` from `9.48` to `10.902 V/ν`, hitting the `+15%` bound), while `wong2020` (`eps=4`) and `oh2021` (`eps=9`) land inconsistently without `qmc_bias()` weighting and tightened/known axis priors.
+
