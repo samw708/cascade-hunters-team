@@ -195,7 +195,7 @@ pin the wrong ids.
 ---
 
 ## D-013 — `qmc_bias()` feeds the likelihood, not just the writeup
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-017*
 
 **Context.** IPT narrows the pinned windows and moves resets earlier relative to the 11 CT-QMC
 references. Originally scoped as a task-3 talking point only.
@@ -212,3 +212,163 @@ verdict from "imprecise", with a different remedy.
 
 ---
 
+## D-014 — The solver is a pinned clone, not a dependency
+*2026-12-15 · Samuel · active*
+
+**Context.** `tbg-ipt` is needed for task 3 and the stretch goal. It was cloned locally for
+reference but was never wired into this repo; `pyproject.toml` carried a `solver` extra that
+installed `numba` without installing the solver.
+
+**Decision.** `scripts/get_solver.sh` clones `tbg-ipt` into gitignored `vendor/` at pinned commit
+`ea4a28b4cfeaff84fa19352f3bb5585b1ad4229a`.
+
+**Why.** `tbg-ipt` is not pip-installable — its `pyproject.toml` has no `[build-system]` and no
+packages table, and it is run as `python src/dmft_ipt.py`. A declared git dependency would fail or
+install nothing usable. Pinning the commit keeps the reproducibility claim honest about *which*
+solver produced any theory point we add.
+
+**If wrong.** Upstream force-pushes or deletes the commit; mitigated by the clone being local once
+fetched.
+
+---
+
+## D-015 — Perfect axes score 1.00; the entry is the axis fit
+*2026-12-15 · Samuel · active*
+
+**Context.** We did not know how much of the hard-tier loss the axis fit could recover, or whether
+better features and a posterior were also required.
+
+**Decision.** Treat the axis fit as the primary determinant of the score. Do not invest in better
+features or a richer matcher for the purpose of raising near-hit rate.
+
+**Why.** Measured with `scripts/oracle_axes.py`, which injects the true axes into the *unmodified*
+baseline matcher by rescaling the gate axis. On hard items, near-hit / exact:
+
+| profile | null | true gate map | + true bias shift |
+|---|---|---|---|
+| miscalibrated | 0.45 / 0.25 | 0.84 / 0.33 | **1.00 / 0.96** |
+| mixed | 0.50 / 0.30 | 0.88 / 0.42 | **1.00 / 0.97** |
+| noisy-tip | 1.00 / 0.90 | 1.00 / 0.90 | 1.00 / 0.90 |
+| warm-broad | 1.00 / 0.93 | 1.00 / 0.93 | 1.00 / 0.93 |
+
+So the plain correlation matcher is *sufficient* — with correct axes it saturates near-hit at every
+profile and the hardest level. Note also that the bias-axis terms (`dE0`, `gamma_tip`) are worth
+0.12–0.16 near-hit on their own, so they are **not** second-order and must not be deferred.
+
+**If wrong.** The oracle injects exact truth; a partial fit does not interpolate linearly. D-016
+measures that directly, and its plateau confirms the conclusion survives realistic error.
+
+---
+
+## D-016 — Acceptance target for `fit_axes`: nu_rms ≤ 0.02
+*2026-12-15 · Samuel · active*
+
+**Context.** D-015 shows exact axes suffice but says nothing about how exact.
+
+**Decision.** `fit_axes` ships when median `nu_rms` ≤ 0.02 on hard items. Keep the plug-in
+architecture (fit → dewarp → match) as primary; reserve nuisance marginalisation for items where
+the fit reports low confidence, rather than rebuilding the pipeline around it.
+
+**Why.** `scripts/axis_tolerance.py` interpolates each axis parameter from truth toward the
+baseline's assumption, on 60 hard/mixed items:
+
+| fraction of baseline error | nu_rms | near | exact |
+|---|---|---|---|
+| 0.00 | 0.000 | 1.00 | 0.97 |
+| 0.05 | 0.009 | 1.00 | 0.97 |
+| 0.10 | 0.019 | 0.97 | 0.93 |
+| 0.20 | 0.038 | 0.95 | 0.82 |
+| 0.35 | 0.067 | 0.92 | 0.62 |
+| 0.50 | 0.096 | 0.80 | 0.53 |
+| 1.00 | 0.192 | 0.57 | 0.33 |
+
+There is a broad plateau: near-hit holds at 1.00 to `nu_rms` ≈ 0.01 and ≥ 0.95 to ≈ 0.04. The
+degradation is graceful, not a cliff. So a point estimate ~5-10x better than the baseline's error
+reaches the ceiling, and marginalising the nuisance is a robustness upgrade for the tail rather
+than a precondition for scoring. Exact-hit decays much faster than near-hit, which does not matter:
+exact is unscored.
+
+**If wrong.** If a real fit's errors are structured rather than a uniform shrink of the baseline's,
+the plateau could be narrower. Re-measure with the actual residuals once `fit_axes` exists.
+
+---
+
+## D-017 — No QMC masking on tasks 1-2; the solver bias is a task-3 matter
+*2026-12-15 · Samuel · active*
+
+Supersedes D-013.
+
+**Context.** D-013 decided to down-weight regions where IPT disagrees with CT-QMC inside the
+matcher.
+
+**Decision.** Reversed. Apply no QMC-derived mask to the pseudo-experiment pipeline. Confine the
+IPT-vs-QMC analysis to task 3 and the writeup.
+
+**Why.** The pseudo-experiments are *rendered from the IPT cascades*. For tasks 1-2 the IPT grid
+point is the ground truth of the metric by construction, so there is no bias to correct and masking
+only discards signal. The bias is real only where the comparison is against nature — real
+experimental data, i.e. task 3. There, the organiser's own framing applies: an ε read off real data
+through an IPT fit is **biased**, not merely imprecise, which is a different verdict with a
+different remedy.
+
+**If wrong.** If some test items were rendered from QMC cascades rather than IPT, the mask would
+matter again. Checkable: `theory/qmc` exists as a separate folder and `answers.csv` names an
+`theory/ipt` cascade for every dev item.
+
+---
+
+## D-018 — Predict the tolerance box, not the mode; on-lattice only
+*2026-12-15 · Samuel · active*
+
+**Context.** Nobody owned the rule that turns a posterior into a submission row, and argmax was the
+unexamined default.
+
+**Decision.** C predicts the lattice cell maximising posterior mass *inside the tolerance box*, not
+the MAP cell. Candidates are the full 6x7x3 = 126-cell lattice including the ~40 cells with no
+computed cascade. No continuous off-lattice values.
+
+**Why.** Only near hits score (|Δθ| ≤ 0.02 = one θ step, |Δε| ≤ 1 = one ε step, w exact), so the
+objective is box mass, not density. For a posterior of 0.40/0.05/0.45 over ε = 5/6/7, the mode
+covers 0.50 and ε = 6 covers 0.90 — and ε = 6 may be a cell we never computed, which is legal
+because the submission asks for three numbers, not a cascade name. On-lattice dominates off-lattice
+because a lattice value's box reaches three cells per axis while an intermediate value reaches two,
+always a subset.
+
+**If wrong.** With sharp posteriors it reduces to the mode, costing nothing. Note the float-boundary
+worry does not apply: the organisers' scorer already pads to `dt <= 0.021` and `de <= 1.0001`.
+
+---
+
+## D-019 — A fits reset anchors jointly, and shares the detector with B
+*2026-12-15 · Samuel · active*
+
+**Context.** The original attack order was sequential: `V_cnp` from symmetry, then `dv_per_nu` from
+the edges, then `c_nl` and `gamma_tip` last.
+
+**Decision.** Replace with one robust (RANSAC-style) joint regression of
+`V_g(k) = V_cnp + dV·k + c_nl·k²` on the cascade's own reset positions at integer filling k = -3…+3
+plus the ν = ±4 band edges — 7-9 anchors for 3 parameters. Then `dE0`, `gamma_tip` from
+pinned-window centroids against ν. A and B share one reset/pinned-window detector, which amends the
+D-004 contract.
+
+**Why.** Sequential fitting propagates each upstream error into the next parameter and throws away
+the over-determination the fiducials give for free. And B needs the same primitive to build
+features, so two independent detectors is duplicated work that will disagree.
+
+**If wrong.** Resets may be undetectable on the ugliest hard items; those fall back to a wider
+proposal and, per D-016, to nuisance marginalisation for that tail.
+
+---
+
+## D-020 — Branch per owner; A works on `a/axis-fit`
+*2026-12-15 · Samuel · active*
+
+**Decision.** Each owner works on `<letter>/<thing>` and PRs into `main`; `main` must keep the gate
+and tests green.
+
+**Why.** D-005 removes file collisions, but not history collisions; branches keep `main` always
+submittable, which matters because a broken `main` at submission time is a disqualified entry.
+
+**If wrong.** Slight overhead for a 4-person 3-day project. Accepted.
+
+---

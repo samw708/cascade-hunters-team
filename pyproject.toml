@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "jupyter", "nbformat"]
+# the solver itself is a pinned clone, not a dependency - see scripts/get_solver.sh
 solver = ["numba>=0.68.1"]
 
 [tool.setuptools.packages.find]

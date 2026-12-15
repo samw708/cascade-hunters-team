@@ -11,4 +11,6 @@ data/
 # submissions: keep the final CSVs, ignore scratch
 submissions/scratch_*.csv
 figures/
+vendor/
+runs/
 .DS_Store
