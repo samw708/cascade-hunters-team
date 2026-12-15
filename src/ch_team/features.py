@@ -132,6 +132,11 @@ def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
         onset, top = _follow(didv, bias, j + 1, e[j + 1], -1, -up_tol, max_slide)
         # old branch, walking right: energy goes DOWN by 0..max_slide per column
         fade, bottom = _follow(didv, bias, j, e[j], +1, -max_slide, up_tol)
+        if out and out[-1]["onset_nu"] == nu[onset] and out[-1]["fade_nu"] == nu[fade]:
+            # same branches found again from a nearby up-step (B-11): one reset, keep bigger jump
+            if e[j + 1] - e[j] <= out[-1]["jump_mV"]:
+                continue
+            out.pop()
         out.append(dict(nu=(nu[onset] + nu[fade]) / 2, onset_nu=nu[onset], fade_nu=nu[fade],
                         width=nu[fade] - nu[onset], jump_mV=e[j + 1] - e[j],
                         top_mV=top, bottom_mV=bottom,             # new branch at onset, old at fade

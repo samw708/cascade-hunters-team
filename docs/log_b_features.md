@@ -463,3 +463,69 @@ Windows found, prepared: wong 4, oh 4, choi 7. No ground truth for real data; co
   for ν ≈ −3…−2, sliding to −24 mV by ν = 0, then pinned near +2 mV for ν ≈ 0.5…2. Detector
   thresholds (15 mV jump, 5 mV window) were set on IPT renders and may not suit this.
 - Real maps are not mirror symmetric (D-023), so B's sym checks cannot validate any of this.
+
+---
+
+### B-12 · 2026-12-15 · Merge duplicate resets that share onset and fade
+
+**Decision.** If two nearby up-steps lead `find_resets` to the same onset and fade, they are one
+reset; keep the bigger jump. Fixes the duplicate found on oh2021 in B-11.
+
+**Why / alternatives.** Two reports of one physical reset inflate counts and can steal a slot in
+`features()`. Alternative: merge resets closer than some Δν (needs a new threshold); the
+identical-onset-and-fade test needs none.
+
+**If wrong.** Two genuinely distinct resets whose branches happen to share onset and fade would
+be merged into one. Not observed.
+
+**Run.** `./.venv/bin/python scripts/b_bench_resets.py --n 40 --seed 7400` (same 480 items as
+B-5) and `./.venv/bin/python scripts/b_real_first_look.py`.
+
+**Numbers.** Synthetic, midpoint rule, before (B-5) → after: sym_err 0.052 → 0.051, unpaired
+0.072 → 0.070, agree 0.906 → 0.907, resets/item 6.49 → 6.48 (so duplicates also occurred,
+rarely, on synthetic data). oh2021 prepared resets: −2.99, −0.05, 2.22, 2.22 → −2.99, −0.05,
+2.22. near-hit, cover2s: *not measured*.
+
+**Breaks / Task 3.** None seen.
+
+---
+
+### B-13 · 2026-12-15 · Task 1 figure: real STM features against the whole IPT grid
+
+**Decision.** Task 1 compares each real cascade's features with the features of all 86 IPT
+cascades (grey distribution), not with one chosen cascade. Both sides go through the identical
+pipeline: `prepare_real` then `features()`. Panels: wong2020/fig1c_low_res, oh2021/fig1c,
+choi2021natphys/fig4a, ν from each panel's own calibration.
+
+**Why / alternatives.** Showing whether the experiment lies inside what IPT can produce at all
+answers "where does theory work, where does it fail" without depending on a fit. Alternatives:
+the cascade at the measured twist angle (the task says to use the angle only as a check), or
+C's best fit per sample (most direct, waits on C; can be added on Day 2).
+
+**If wrong.** If the detector misses real features (it finds fewer resets on real data than on
+IPT), a "theory fails here" reading could be a detection failure instead. Each claim needs
+checking against the map (`maps.png`) before it goes in the writeup.
+
+**Run.** `./.venv/bin/python scripts/b_task1_figures.py --out figures/b_task1` (deterministic,
+theory rendered with seed 0, no noise). Writes `features_vs_theory.png`, `maps.png`,
+`task1_numbers.txt`.
+
+**Numbers.** (from `figures/b_task1/task1_numbers.txt`)
+- Pinned-window width, median: IPT **0.42** (5–95 % 0.21–0.99, n=634 windows); wong2020
+  **0.69**, oh2021 **1.02**, choi2021 **0.64**. All three experiments are wider than the IPT
+  median, consistent with the organisers' note that IPT narrows pinned windows.
+- Reset at ν ≈ 0: IPT −0.05…+0.05 (5–95 %); experiments −0.05 (oh), 0.24 (choi), 0.40 (wong).
+- Hole side: choi reset at −2.04 vs IPT cluster −2.89…−2.16 (median −2.47), i.e. IPT resets
+  earlier; oh2021 −2.99 vs IPT −3.67…−3.03, just outside. Electron side: oh2021 2.22 inside
+  IPT's 2.01…2.62.
+- Resets found per sample: 2–3 (real) vs 5–7 (IPT).
+near-hit, cover2s: n/a.
+
+**Breaks / Task 3.**
+- Fewer real resets is most likely the detector (thresholds tuned on IPT, B-11), not physics.
+  Not established either way.
+- IPT branch energies pile up at ±40 mV: that is `prepare_real`'s crop, not physics. The
+  energy row needs a wider crop for theory, or a statement in the caption.
+- One panel per sample; wong2020 fig1c_high_res and the AB-site panels (wong fig3a/b) unused.
+- QMC references (`theory/qmc`) not yet compared; that is the direct test of "IPT narrows
+  windows / moves resets earlier".
