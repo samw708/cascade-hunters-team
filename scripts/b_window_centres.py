@@ -1,8 +1,11 @@
 """B: pinned-window centres in GATE VOLTS, for A's same-device test (Ask 1, option 1; log B-26).
 
     python scripts/b_window_centres.py --selftest
-    python scripts/b_window_centres.py --wong fig1c_low_res
-    python scripts/b_window_centres.py --fig1f <path to Zenodo 5722484 fig1f> --v-cnp <V> --dv-per-nu <V/nu>
+    python scripts/b_window_centres.py --wong fig1c_high_res --v-cnp 1.36 --dv-per-nu 9.400
+    python scripts/b_window_centres.py --fig1f ~/ch-data-scout/oh2021_zenodo/fig1f --v-cnp 1.36 --dv-per-nu 9.400
+
+A's pre-registration (A's log entry 44) uses V_cnp = 1.36 V, 9.400 V/nu for all maps, so the
+|nu| <= 3.8 crop cuts every map at the same gate voltage (-34.36 V).
 
 Wong fig1c (2020) and Oh fig1f (2021) are the same device on the same gate, so the gate spacing
 between the same two pinned windows should agree. This script only EXTRACTS: it prints window
@@ -15,8 +18,8 @@ across a reset). Centre = midpoint of first and last pinned column (A: centres, 
 robust to the symmetric widening B-19 found).
 
 The detection itself works in columns and mV, so the gate centres do not depend on the gate->nu
-map; nu is used only for the |nu| <= numax crop (checked in --selftest). Wong uses the authors'
-nominal axis from docs/c_real_matches_40mV.csv (as in B-17). fig1f is read with A's loader in
+map; nu is used only for the |nu| <= numax crop (checked in --selftest). Wong defaults to the authors'
+nominal axis from docs/c_real_matches_40mV.csv (as in B-17) unless --v-cnp/--dv-per-nu are given. fig1f is read with A's loader in
 scripts/real_oh_device_b.py (md5-checked); its nu map must be given explicitly.
 """
 import argparse, csv, importlib.util
@@ -97,8 +100,9 @@ def main():
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--wong", help="wong2020 panel, e.g. fig1c_low_res")
     ap.add_argument("--fig1f", help="path to Oh 2021 Fig. 1f (Zenodo 5722484)")
-    ap.add_argument("--v-cnp", type=float, help="fig1f: gate at nu=0, V (only used for the nu crop)")
-    ap.add_argument("--dv-per-nu", type=float, help="fig1f: V per unit nu (only used for the nu crop)")
+    ap.add_argument("--v-cnp", type=float, help="gate at nu=0, V (only used for the nu crop); required for fig1f, "
+                                                "overrides the authors' nominal axis for --wong")
+    ap.add_argument("--dv-per-nu", type=float, help="V per unit nu (only used for the nu crop); as --v-cnp")
     ap.add_argument("--numax", type=float, default=3.8)
     a = ap.parse_args()
     if a.selftest:
@@ -110,7 +114,9 @@ def main():
                    if r["dataset"] == "wong2020" and r["panel"] == a.wong)
         x = ch.load_experiment("wong2020", a.wong)
         gate = np.asarray(x["gate"], float)
-        nu = gate_to_nu(gate, V_cnp=float(row["v_cnp_nom"]), dV_per_nu=float(row["dv_per_nu_nom"]))
+        v_cnp = float(row["v_cnp_nom"]) if a.v_cnp is None else a.v_cnp         # A's entry 44: 1.36 V
+        dv = float(row["dv_per_nu_nom"]) if a.dv_per_nu is None else a.dv_per_nu  # A's entry 44: 9.400 V/nu
+        nu = gate_to_nu(gate, V_cnp=v_cnp, dV_per_nu=dv)
         report(f"wong2020/{a.wong}", window_centres(x["didv"], x["bias"], gate, nu, a.numax))
     if a.fig1f:
         if a.v_cnp is None or a.dv_per_nu is None:

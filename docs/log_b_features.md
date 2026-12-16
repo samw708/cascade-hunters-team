@@ -928,3 +928,36 @@ not on this machine yet.
 
 **Breaks / Task 3.** If fewer than two windows match in both maps → INCONCLUSIVE ("no reliable
 second marker"), per A.
+
+---
+
+### B-27 · 2026-12-16 · Same-device extraction run (A's entry 44): Oh fig1f has 1 window
+
+**Decision.** Ran `scripts/b_window_centres.py` on the three maps exactly as pre-registered in A's
+log entry 44 (`docs/log_c_ml.md` on `a/axis-fit`). Only change to the script: `--v-cnp` /
+`--dv-per-nu` now also apply to `--wong`, so all maps use V_cnp 1.36 V, 9.400 V/ν and the
+|ν| ≤ 3.8 crop cuts every map at −34.36 V (A's request; the authors' nominal 0.70 V / 9.48 V/ν
+would crop Wong at −35.3 V). B extracts only; A scores and logs the verdict (A's entry 46).
+
+**Why / alternatives.** Pre-registration: rule fixed before extraction. No setting changed per map,
+no window removed by hand.
+
+**If wrong.** See A's entry 44 failure modes (n ≤ 2–3, superconducting gap near E = 0 at 0.2 K).
+
+**Run.** `features.py` md5 264faa8be596899cee5bea1d68c763f8 (identical to main 1124035, as entry 44
+requires). fig1f downloaded from Zenodo 5722484 to `~/ch-data-scout/oh2021_zenodo/fig1f`, md5
+8c3ea5b80f0904d5290dfdad37fe1a39 (not committed).
+`./.venv/bin/python scripts/b_window_centres.py --wong fig1c_high_res --v-cnp 1.36 --dv-per-nu 9.400`
+(same with `fig1c_low_res`, and `--fig1f ~/ch-data-scout/oh2021_zenodo/fig1f`). Deterministic.
+Selftest still PASSED.
+
+**Numbers.** Window centres (gate V):
+- Wong fig1c_high_res (primary): −14.350 (edges −17.050..−11.650, 37 cols, width 0.57 ν),
+  −6.550 (−9.100..−4.000, 35 cols, 0.54 ν); spacing 7.800 V.
+- Wong fig1c_low_res (not a verdict): −26.5, −10.5, +12.0, +24.0; spacings 16.0, 22.5, 12.0 V.
+- Oh fig1f: 1 window, −15.800 (edges −21.600..−10.000, 59 cols, width 1.23 ν); −36.6 V column
+  dropped by A's loader.
+
+**Breaks / Task 3.** With 1 Oh window, n = 1 < 2, which entry 44 defines as INCONCLUSIVE (A to
+confirm). Note: the Oh window's upper edge −10.0 V is the last column of fig1f, so it is truncated
+by the map edge and its centre is not a true centre.
