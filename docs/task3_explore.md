@@ -632,9 +632,16 @@ inherit a one-grid-step (±0.1 ν) solver ambiguity, not a machine dependence.
 
 Oh top-3 on 92 (pinned): th1.16_xi10_eps8 0.997, th1.08_w0.7_eps8 0.002, th1.14_xi10_eps8 0.001.
 On the Oh free fit, the 92-cascade library **lowers** r* (0.366 → 0.360) even though 0.95 of the
-posterior moves to 1.16°. The extra templates change which axis setting wins, so the best overall
-correlation drops while the posterior still jumps to the edge. The posterior shift is not driven
-by a better match.
+posterior moves to 1.16°. Adding templates cannot lower the true maximum correlation. The drop is
+search noise from C's axis optimiser:
+- `r_star` is the best correlation among the axis settings actually visited, not a global maximum.
+- Those settings come from Powell refinement capped at 160 evaluations from up to 3 starts.
+- The objective is the best correlation over the whole library, so adding 6 cascades changes the
+  coarse ranking and the Powell path. The free search follows a different trajectory and stops at a
+  slightly worse axis setting.
+
+The 0.006 gap is optimiser noise, not evidence against the extras. It also means the posterior jump
+to 1.16° is not driven by a better match: the best r* on 92 cascades is no higher than on 86.
 
 **Is the jump to 1.16° real? Edge checks** (pinned):
 
@@ -654,6 +661,10 @@ by a better match.
 - This is edge-seeking: a misspecified model drifting to whatever boundary the library has.
 - ε stays at 8, but the extras exist only at w0/w1 = 0.8 and ε 6/8, so the w0/w1 change
   (0.7 → 0.8) is forced by the library.
+- The 86 → 92 comparison therefore changes θ **and** w0/w1 together: th1.08_w0.7_eps8 → th1.16_xi10_eps8.
+  It is not a θ-only move. The +0.08° shift cannot be read as "θ prefers 1.16° at fixed w0/w1". On
+  the 0.8 slice alone the shipped grid stops at 1.10°, so a θ-only comparison would need w0/w1 = 0.7
+  sweeps at 1.12–1.16°, which we did not run (D-025, D-026 *If wrong*).
 
 **Verdict for Oh θ: provisional (boundary-capped), unchanged.**
 - The 92-fit θ = 1.16° differs from the authors' 1.13° by +0.03°, outside the 0.02° box.
