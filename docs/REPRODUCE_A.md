@@ -14,12 +14,14 @@ output and the reading. This file only says how to rerun it from a clean checkou
   worktrees next to this repository; nothing in them is modified:
 
 ```bash
-git worktree add --detach ~/ch-c-inference d6e6046   # C's matcher, origin/c/inference (entries 17, 19, 28-33)
+git worktree add --detach ~/ch-c-inference d6e6046   # C's matcher, origin/c/inference (entries 17, 19)
 git worktree add --detach ~/ch-b-features  c21028b   # B's feature extractors, origin/b/features (entry 24)
 ```
 
 Scripts that need them say so in their docstring and are run with `PYTHONPATH` pointing at that
 tree (both trees name their package `ch_team`, so A's `realaxes.py` is loaded by file path there).
+C's matcher has been on `main` since 1124035; entries 28–33 and 39–41 now run on it directly
+(`PYTHONPATH=src`, through `infer_diagnostics()`) and give the same numbers as on d6e6046 (entry 45).
 
 ## 2. External data
 
@@ -55,10 +57,14 @@ hackathon, with citation, and never commit them.
 | 24 | Wong vs Oh (premise withdrawn in entry 25) | `PYTHONPATH=$HOME/ch-b-features/src python scripts/real_wong_oh.py` | B tree |
 | 25 | literature check, Oh Device A ≠ Wong Device A | reading of arXiv:2109.13944 (Methods; quotes in the entry) | — |
 | 26–27 | same-device test on Oh Fig. 1f | `python scripts/real_oh_device_b.py ~/ch-data-scout/oh2021_zenodo/fig1f` | external |
-| 28–29 | temperature test, Choi Fig. 4f–i | `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_choi_temperature.py --work ~/ch-data-scout/choi2021/extracted` | C tree, external |
-| 30–31 | per-sample table + off-grid control | `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py` (writes `runs/sample_table.md`) | C tree, external |
-| 32–33 | synthetic off-grid test | `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_offgrid_synth.py` | C tree |
+| 28–29 | temperature test, Choi Fig. 4f–i | `PYTHONPATH=src python scripts/real_choi_temperature.py --work ~/ch-data-scout/choi2021/extracted` | external |
+| 30–31 | per-sample table + off-grid control | `PYTHONPATH=src python scripts/a_sample_table.py` (writes `runs/sample_table.md` and `results/real_samples_a.csv`) | external |
+| 32–33 | synthetic off-grid test | `PYTHONPATH=src python scripts/a_offgrid_synth.py` | — |
 | 34 | grid-extension feasibility | reading of arXiv:2303.03429, Appendix I (values in the entry) | — |
+| 39–40 | matched-window same-device test | `PYTHONPATH=src python scripts/real_matched_window.py` | external |
+| 41 | real-sample CSV, full and ±40 mV windows | as 30–31 | external |
+| 42–43 | off-grid θ = 1.12°, ε = 8 cascade and cross-machine check | in the organisers' tbg-ipt checkout (ea4a28b): `scripts/grid_list.sh LIST 4 a`, then `scripts/export_hf.py:export_grid` (parameter file and md5s in the entries) | tbg-ipt |
+| 44 | same-device pinned-window spacing test (rule; extraction by B) | pending | external |
 
 Figures: `PYTHONPATH=src python scripts/a_figures.py --twist-data ~/ch-data-scout/wong2020 --choi-work ~/ch-data-scout/choi2021/extracted`
 (writes `figures/a_*.png`, git-ignored).

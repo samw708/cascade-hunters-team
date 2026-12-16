@@ -1,6 +1,6 @@
 """Does the 11.6 K theory fit better closer to 11.6 K? Choi 2021 Fig. 4f-i. Lab log entries 28-29.
 
-    PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_choi_temperature.py \
+    PYTHONPATH=src python scripts/real_choi_temperature.py \
         --work ~/ch-data-scout/choi2021/extracted
 
 One spot (1.07 deg, B = 0) at 2, 7, 9.5 and 20 K. Protocol fixed in entry 28 before C's matcher was
@@ -61,9 +61,8 @@ def main():
           f"calibration v_cnp {meta['gate_to_filling']['V_g_cnp']} V, {DV:.3f} V/nu (+-{TOL_DV:.0%}, +-{TOL_VC} V)")
     for folder, T in CASES:
         pe = window(rc.load_folder(work / "Fig4" / folder)); pe["panel_meta"] = meta
-        _, terms = M._compute_marginal_terms(pe, dv_rel_tol=TOL_DV, vcnp_tol=TOL_VC)
-        r_star = max(float(np.max(c)) for _, _, c in terms)
-        pr, ax = M.infer(pe, dv_rel_tol=TOL_DV, vcnp_tol=TOL_VC)
+        pr, ax, diag = M.infer_diagnostics(pe, dv_rel_tol=TOL_DV, vcnp_tol=TOL_VC)
+        r_star = diag["r_star"]
         edges = [n for n, v in (("theta", pr.theta), ("eps", pr.eps), ("w0w1", pr.w0w1))
                  if np.isclose(v, grid[n][0]) or np.isclose(v, grid[n][-1])]
         if abs(ax.gamma_tip) >= 2.45: edges.append("gamma_tip")

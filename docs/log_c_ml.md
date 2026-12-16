@@ -1655,3 +1655,35 @@ band; it is not removed (no hand edits). Its effect shows up as an extra or shif
 bias. The centres come from bands within ±5 mV of E = 0, where the shear is smallest, but it is
 not removed. (5) The detector's settings were chosen on theory renders (B-6), not on these maps;
 that keeps them blind to this test but not necessarily right for 0.2 K data.
+
+## 2026-12-16 — 45. A's real-data results reproduce on main's C matcher; scripts switched to `infer_diagnostics()`
+
+**Decided.** C's matcher has been on `main` since 1124035 (247 changed lines in `inference.py`
+since the d6e6046 our entries 28–41 pinned). Check that A's logged numbers survive, and move A's
+scripts off C's private methods (`_compute_marginal_terms`, `_prediction_from_terms`) to C's
+public `infer_diagnostics()` / `NoFitError`. Two stages, so a change in C's matcher and a change
+from the switch cannot hide each other. Criterion, fixed before the re-runs: same best match
+(θ, ε, w0/w1) and same r* to the printed digits as the logged entries; the CSV byte-identical.
+A's own edge flags (entry 30 rules) are kept; C's `diag["at_bound"]` is not substituted for them.
+
+**Command.** Stage 1: scripts unchanged, `PYTHONPATH=src` on main 1124035 (no worktree):
+`a_sample_table.py`, `real_choi_temperature.py --work ~/ch-data-scout/choi2021/extracted`,
+`real_matched_window.py`, `a_offgrid_synth.py`. Stage 2: the same four after the switch
+(`M.infer_diagnostics(...)` → (Prediction, AxisFit, diag), r* = `diag["r_star"]`, a
+`NoFitError` returns the "no fit" row as before). Outputs diffed with download-progress and
+timing text stripped; `git diff results/` for the CSV.
+
+**Metrics.** Stage 1 vs the log: `results/real_samples_a.csv` byte-identical to the committed file
+(entry 41); Choi r* 0.2847 / 0.4518 / 0.5131 / 0.5367 with the same best matches, verdict SUPPORTS
+(entry 29); all six matched-window fits and r* identical (0.628 / 0.599 / 0.409 / 0.555 / 0.650 /
+0.630), verdict CONDITIONS DOMINATE (entry 40); the off-grid test identical in every arm (edge
+fractions 0.625 / 0.062 / 0.729 / 1.000 / 0.562 / 0.833, all AUCs), verdicts unchanged (entry
+33). Stage 2 vs stage 1: all four outputs identical.
+
+**Reading.** C's changes since d6e6046 (extra cascades, pixel masks, diagnostics) leave the default
+matcher's real-data answers unchanged, and the switch is a pure refactor. `docs/REPRODUCE_A.md` now
+runs entries 28–33 and 39–41 from main without a worktree; entries 17 and 19 stay pinned to d6e6046,
+because they record the A-vs-C comparison at that time.
+
+**Failure modes.** (1) "Identical" is at printed precision, not bit-level, except the CSV. (2)
+Entries 17 and 19 were not re-run on main.

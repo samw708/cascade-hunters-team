@@ -1,6 +1,6 @@
 """Matched-window same-device test: does the best match track the device? Lab log entries 39-40.
 
-    PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_matched_window.py
+    PYTHONPATH=src python scripts/real_matched_window.py
 
 Every panel cropped to filling nu in [-4.0, -1.2] (Oh Fig. 1f's span on Wong Device A's calibration)
 and |V_b| <= 40 mV, then fitted with C's matcher (read-only, origin/c/inference d6e6046). Pairs and
@@ -20,7 +20,7 @@ def _load(name, path):
 ra = _load("a_realaxes", ROOT / "src" / "ch_team" / "realaxes.py")
 ohb = _load("real_oh_device_b", ROOT / "scripts" / "real_oh_device_b.py")
 import cascade_hunters as ch
-from ch_team.inference import CascadeMatcher                     # C's, read-only
+from ch_team.inference import CascadeMatcher, NoFitError         # C's, read-only
 
 NU_LO, NU_HI, E_MAX = -4.0, -1.2, 40.0
 TOL = (0.01, 0.5)
@@ -47,11 +47,11 @@ def crop(pe, v0, dv):
 
 
 def fit(M, pe):
-    best_alpha, terms = M._compute_marginal_terms(pe, dv_rel_tol=TOL[0], vcnp_tol=TOL[1])
-    if not terms:
+    try:
+        pr, _, diag = M.infer_diagnostics(pe, dv_rel_tol=TOL[0], vcnp_tol=TOL[1])
+    except NoFitError:
         return None
-    pr, _ = M._prediction_from_terms(best_alpha, terms)
-    return pr.theta, pr.eps, pr.w0w1, max(float(np.max(c)) for _, _, c in terms)
+    return pr.theta, pr.eps, pr.w0w1, diag["r_star"]
 
 
 def agree(a, b):
