@@ -1368,3 +1368,124 @@ message of this entry's commit.
 **Failure modes.** (1) Docs on other branches that point at `submissions/test_v1_margin.csv` need
 the new path. (2) `make_submission.py` on this branch reaches C's stub until c/inference is
 merged (unchanged from entry 35).
+
+## 2026-12-16 — 38. Corrections from the audit: ε depends on the bias window; entry 29's title overstates; entry 37's merge check
+
+**Decided.** (1) Withdraw entry 31's reading "ε sits at 4 on Wong Device A and at 9–10 on the
+AB-site and Choi rows" as a sample property: it is set by the bias window. Real-sample ε is
+reported only together with its window, and ε is compared between samples only on a common
+window. (2) Entry 29's title ("fit quality rises toward 11.6 K") overstates: r* is highest at
+20 K, above the grid temperature. The supported claim is narrower: *at one spot, the colder maps
+(2 K, and 7 K less so) match the 11.6 K theory worse than the 9.5 and 20 K maps; the inferred θ
+does not move.* The pre-registered verdict (2 < 7 < 9.5 K) stands. (3) Record the merge check
+that entry 37 said was in its commit message (it was not). Both corrections came from an
+independent read-only audit (Fable model) of all four branches; each was re-run here before
+being recorded.
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python -` inline: C's `CascadeMatcher` (read-only,
+d6e6046), A's `fit_gate_axis` calibration, tolerances 0.01 / 0.5, full bias range vs |E| ≤ 40 mV,
+on wong2020 fig1c_low_res, fig3a and choi2021natphys fig4a; `git merge-tree --write-tree
+--name-only origin/c/inference a/axis-fit` at 678fff3.
+
+**Metrics.**
+
+| panel | window | best match θ / ε / w0w1 | r* |
+|---|---|---|---|
+| wong fig1c_low_res | −75..75 mV (full) | 1.06 / **4** / 0.7 | 0.200 |
+| wong fig1c_low_res | −40..39 mV | 1.08 / **10** / 0.7 | 0.432 |
+| wong fig3a | −100..100 mV (full) | 1.06 / 9 / 0.7 | 0.502 |
+| wong fig3a | −40..40 mV | 1.08 / 10 / 0.7 | 0.551 |
+| choi fig4a | −100..100 mV (full) | 1.06 / 9 / 0.7 | 0.452 |
+| choi fig4a | −40..40 mV | 1.08 / 10 / 0.7 | 0.429 |
+
+Merge check at 678fff3: exit 0, no file changed on both a/axis-fit and c/inference since the
+merge base.
+
+**Reading.** On a common ±40 mV window all three maps land at ε = 10, w0/w1 = 0.7, θ = 1.08: the
+low-energy part of the map (pinned windows) pulls ε to the top edge, and including the
+high-energy branches (Wong's ±75 mV) pulls it to 4. No single ε fits both, which is itself a
+"where the theory fails" statement, and it fits the direction of the IPT-vs-QMC difference
+(narrower pinned windows in IPT, compensated by weaker interaction, i.e. larger ε). Oh's maps
+span only ±40 mV, so any Wong-vs-Oh ε comparison in entries 19 and 31 was not like for like.
+
+**Failure modes.** (1) Three panels, two windows; the window dependence is shown, its shape is
+not mapped. (2) θ also shifts by one step (1.06 → 1.08) with the window on all three.
+
+## 2026-12-16 — 39. Pre-registration: matched-window same-device test (does the best match track the device?)
+
+**Decided.** Answer the organisers' "do Wong 2020 and Oh 2021 agree for one device" on a window
+every relevant map covers, with discrimination controls. Disclosure: the read-only audit (entry
+38) already reported a post-hoc version of this comparison (Oh Fig. 1f differs from Wong, other
+devices agree with Wong); this run is an independent implementation with the rule below fixed
+before it is executed, so it is a confirmation, not a blind test.
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_matched_window.py` (written
+after this entry; C's code read-only at d6e6046; Oh Fig. 1f from `fetch_external.py`).
+
+**Metrics.** **not measured** yet. Protocol:
+
+- *Window.* Filling ν ∈ [−4.0, −1.2] (Oh Fig. 1f's span on Wong Device A's calibration) under each
+  panel's own calibration, and |V_b| ≤ 40 mV. Columns and rows outside are dropped; nothing else.
+- *Panels and calibration.* Wong fig1c_low_res (Wong A, 6 K) and fig1c_high_res (same device and
+  cooldown, second scan); Oh Fig. 1f (Oh B = Wong A, 0.2 K, Wong A's data-derived calibration);
+  controls on other devices: Oh fig1c (Oh A), Wong fig3a (Wong B), Choi fig4a. Calibration: A's
+  `fit_gate_axis` where supported/provisional, else the organisers'. C's matcher, tolerances
+  0.01 / 0.5.
+- *Agreement* between two panels = the challenge's near-hit rule on their best matches
+  (|Δθ| ≤ 0.02, |Δε| ≤ 1, same w0/w1).
+- *Pairs.* (a) same cooldown: low_res vs high_res; (b) same device, other paper: low_res vs Oh
+  Fig. 1f; (c) different devices: low_res vs each of Oh A, Wong B, Choi.
+- *Verdict.* SAME-DEVICE AGREES if (b) agrees; it is DISCRIMINATING only if also at most 1 of the
+  3 pairs in (c) agrees. CONDITIONS DOMINATE if (b) disagrees, (a) agrees and at least 2 of 3 in
+  (c) agree. MIXED otherwise.
+
+**Reading.** If CONDITIONS DOMINATE, the best match on this window is set by measurement
+conditions (temperature, tip, scan), not by which device is measured, and "agreement" between
+papers would carry no evidential weight either way.
+
+**Failure modes.** (1) ~2.8 ν wide window: C's matcher may return no fit for some panel (then
+that pair is "no fit", counted as not agreeing, and reported). (2) Oh Fig. 1f is at 0.2 K and
+Wong at 6 K; temperature lowers fit quality (entry 29), so a disagreement in (b) is not by itself
+evidence of a different device. (3) One window, one matcher.
+
+## 2026-12-16 — 40. Matched-window same-device test: CONDITIONS DOMINATE — the best match does not track the device
+
+**Decided.** For the organisers' "one device" question, report: on a common window
+(ν −4.0..−1.2, |V_b| ≤ 40 mV) C's best match does not discriminate devices, so agreement or
+disagreement between papers is not evidence about device identity. Wong Device A and its second
+scan agree; so do two different devices (Oh A, Choi) with Wong A; the one map of the same device
+in the other paper (Oh Fig. 1f) is the outlier. C's code read-only (d6e6046). This replaces the
+withdrawn entry-24 reasoning and the inconclusive entry 27 as the team's J2 answer.
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_matched_window.py` (rule:
+entry 39).
+
+**Metrics.**
+
+| panel | device | T | calibration | columns in window | best match θ / ε / w0w1 | r* |
+|---|---|---|---|---|---|---|
+| wong fig1c_low_res | Wong A | ~6 K | A (supported) | 27 | 1.06 / 9 / 0.7 | 0.628 |
+| wong fig1c_high_res | Wong A, 2nd scan | ~6 K | organisers' | 177 | 1.06 / 9 / 0.7 | 0.599 |
+| Oh Fig. 1f | Oh B = Wong A | 0.2 K | Wong A (other cooldown) | 132 | **1.02 / 5 / 0.8** | 0.409 |
+| oh fig1c | Oh A | 0.25 K | A (supported) | 168 | 1.06 / 9 / 0.7 | 0.555 |
+| wong fig3a | Wong B | ~6 K | A (provisional) | 54 | 1.02 / 10 / 0.7 | 0.650 |
+| choi fig4a | Choi | 0.4 K | A (provisional) | 179 | 1.08 / 10 / 0.7 | 0.630 |
+
+Pairs with Wong A low_res: (a) same cooldown **agree**; (b) same device, Oh Fig. 1f **differ**;
+(c) Oh A **agree**, Wong B differ (θ two steps), Choi **agree** → 2/3 → **VERDICT: CONDITIONS
+DOMINATE**.
+
+**Reading.** (1) Four of five other maps land within one tolerance box of (1.06–1.08, ε 9–10,
+w0/w1 0.7) on this window, whatever the device: the fit has no power to say "same device". (2)
+Oh Fig. 1f is the outlier, but not because it is cold: Oh A at 0.25 K agrees with Wong A. Its
+distinguishing features are acquisition (a high-resolution map aimed at the superconducting gap)
+and calibration (Wong's 2020 calibration carried to a 2021 cooldown with only ±0.5 V of offset
+freedom), so the outlier is most likely a measurement-condition effect. (3) The corner the fits
+crowd into (ε at the top edge, w0/w1 at the bottom) is the one entry 33 showed absorbs missing
+physics, and the audit found the strained QMC spectrum beating the unstrained one on every map it
+checked (entry 38 context; not yet a logged test): consistent with the grid imitating strain.
+
+**Failure modes.** (1) Post-hoc knowledge: the audit had already reported this comparison
+(entry 39), so the rule was fixed knowing roughly what to expect. (2) Wong low_res has only 27
+columns in the window. (3) The Oh Fig. 1f offset is constrained to ±0.5 V around a 2020
+calibration; a drift beyond that would bias its fit.
