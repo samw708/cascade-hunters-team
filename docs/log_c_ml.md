@@ -1687,3 +1687,44 @@ because they record the A-vs-C comparison at that time.
 
 **Failure modes.** (1) "Identical" is at printed precision, not bit-level, except the CSV. (2)
 Entries 17 and 19 were not re-run on main.
+
+## 2026-12-16 — 46. Same-device test by pinned-window spacing: INCONCLUSIVE (one matchable window); the detector also disagrees between two scans of one cooldown
+
+**Decided.** Score B's extraction with the entry-44 rule exactly as written, and do not re-run with
+other settings: that would be a second, post-hoc test. With entries 27 (zero-bias dips),
+40 (matched-window fits) and this one, the "two measurements of one device" question has had
+three pre-registered tries on the lever arm and fit, and none was able to answer it. The Task 3 table reads
+"inconclusive: no reliable second marker" (B's wording).
+
+**Command.** B's extraction (B-27), `scripts/b_window_centres.py` at b/features 1256df3
+(`features.py` md5 264faa8be596899cee5bea1d68c763f8, identical to the frozen version; Fig. 1f md5
+8c3ea5b80f0904d5290dfdad37fe1a39; B's selftest passes), all maps on V_cnp 1.36 V, 9.400 V/ν:
+`--wong fig1c_high_res`, `--wong fig1c_low_res`, `--fig1f <path>`, each with `--v-cnp 1.36
+--dv-per-nu 9.400`. The only change from df55b27 is that the axis flags also apply to `--wong`,
+as entry 44 requires. Scoring by A from B's printed output.
+
+**Metrics.** Windows, centre (edges, columns):
+- Wong fig1c_high_res: −14.350 V (−17.050..−11.650, 37); −6.550 V (−9.100..−4.000, 35).
+- Wong fig1c_low_res: −26.5 V (−31..−22, 10); −10.5 V (−17..−4, 14); +12.0 V (3); +24.0 V (5).
+- Oh Fig. 1f: −15.800 V (−21.600..−10.000, 59 columns). The upper edge is the map's last column.
+Candidates: Oh 1; Wong high_res within [−34.36, −7.0] V: 1 (−14.35 V; −6.55 V is outside).
+n = min(1, 1) = 1 < 2 → **INCONCLUSIVE**. Secondary (low_res): 2 candidates, n = 1, no s.
+Reported, not a verdict: Oh centre − Wong high_res centre = −1.45 V; widths 1.23 ν (Oh, cut
+off) vs 0.57 ν (Wong high_res).
+
+**Reading.** *Post hoc, none of it a verdict:*
+(1) The one Oh window is cut off by the end of the scan at −10.0 V, so its centre is not a true
+centre: the window extends to at least −10.0 V, and its centre to at least −15.8 V.
+(2) At 0.2 K the window starts at −21.6 V, 4.5 V (~0.5 ν) below where Wong's 6 K window starts
+(−17.05 V). On Wong's calibration, −21.6 to −17.4 V is ν −2.44 to −2.0, inside the ν −2 to −3
+range where Oh place the superconducting gap. That is entry 44's failure mode (2): the gap at
+E ≈ 0 read as a pinned band.
+(3) The detector disagrees with itself between two scans of the same cooldown. Low_res
+(1 V steps) reports one window over −17..−4 V that spans both high_res windows, merging them
+across a 2.5 V gap. It also finds a window at −26.5 V (ν −2.96) that high_res, which covers that
+range at 0.15 V steps, does not. Window centres therefore depend on gate resolution even at one
+temperature, before the 6 K vs 0.2 K question arises.
+
+**Failure modes.** (1) Entry 44 did not say what to do with a window cut off by the map edge;
+the verdict does not depend on it (n = 1 either way). (2) The post-hoc points rest on one Oh
+window and two Wong scans.

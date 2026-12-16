@@ -252,8 +252,8 @@ glue and the decision rule together, or you will build it twice.
 champion path *does* move the bias axis — it profiles over `gamma_tip` rather than estimating it
 (D-031). D-025, which gated it off, is superseded. Do not "fix" this by flipping the flag.
 
-**Git identity is set per-repo, not globally** (`Samuel Winchy <samuel.winchy@gmail.com>`). A clone
-anywhere else will commit as nobody until it is set again.
+**Git identity is set per-repo, not globally** (`git config user.name` / `user.email` in this
+clone). A clone anywhere else will commit as nobody until it is set again.
 
 **`fit_many` builds a `Baseline()` per worker process** (~1.6 s each). Harmless, but it means small
 batches look disproportionately slow; the per-item figures in the lab log are for batches of 25+.
