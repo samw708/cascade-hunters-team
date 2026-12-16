@@ -276,3 +276,130 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 - Rerun against c/inference @ 2f9d2a4 (`PYTHONPATH=<c/inference>/src`): every number in the entries above reproduced exactly (r0 median 0.9813, p10 0.954, p90 0.995, min 0.932; real-panel table; off-grid table; 0/240 test items with empty terms; oh2021/fig1d raises NoFitError free and pinned).
 - New from the rerun: choi2021natphys/fig4a diag: free θ 1.06, r* 0.426, at_bound [w0w1]; pinned θ 1.06, r* 0.437, at_bound [w0w1, gamma_tip]. wong2020/ext4b is still not in the HF cache.
 - c/ml-posterior is a read-only cross-check / audit branch. It is not meant to be merged into main; the submission comes from c/inference.
+
+## 2026-12-16 (Day 2, afternoon) — J1 feature-ablation audit, merge checks, D-042
+
+Audit and review work only. Nothing on this branch changed apart from this log. The work itself landed on main
+through other branches (see the PRs below).
+
+### J1 ablation: B's boxes (`docs/b_ablation_boxes.csv`, `scripts/b_ablation_boxes.py`)
+
+- **d82985c (72 rows).** I checked two bugs that Gemini reported, and both were real:
+  - 5 far_branch boxes span 0 mV, because `runs(np.abs(e) > FAR)` merges sign flips into one box.
+  - 4 resets are wider than 1 ν (wong high #0 is 3.04 ν; oh #2 is 3.12 ν).
+- **Window coverage in ν.**
+  - Values: Oh 51 % (63 % on the curvature map), Choi 56 %, Wong low 40 %.
+  - My earlier "~1 % of the map" was true for area only.
+  - With windows this wide in ν, ν-shifted controls are impossible.
+- **e9e46ba (77 rows).**
+  - Windows are byte-identical to d82985c.
+  - No far box spans 0 mV any more.
+  - Every reset is exactly 0.5 ν wide (`switch_nu ± 0.25`).
+
+### J1 ablation: masking vs controls (`scripts/c_b_box_ablation.py` → `docs/c_b_box_ablation.csv`, 204 rows)
+
+- **Control design (iterated with Gemini).**
+  - Energy-shifted controls were dropped. Scattered `rng.choice` controls were dropped too: their spread was
+    ±0.004, against ±0.033 for contiguous controls, so they understate the noise.
+  - Final design: 5 seeded same-energy contiguous column segments per box, drawn from outside all B boxes (with
+    a fallback) and asserted to match the box's pixel count.
+  - Each row records `pool_ratio`. A ratio below 2 is treated as an overlap warning.
+- **Process note.** Gemini once skipped the contiguous-control fix without saying so. I caught it because the
+  window numbers stayed bit-identical, and from then on I checked every claimed change against the output.
+- **Result: null.**
+  - Windows: 0/6 top-1 flips, and the Δr* values are not consistent against the controls.
+    - Oh: +0.0435, against controls +0.0155 ± 0.0327.
+    - Oh curvature: +0.0309, against +0.0472.
+  - All 6 window pool ratios are between 1.04 and 1.82, so read the controls as a range.
+  - Resets and far branches: 2/12 flips, both on Wong high-res, where one reset control also flips 1/5. That map
+    is fragile, so this is not evidence for the feature.
+- Merged as PR #4 → main `cac6ef3` (squash, author Mike, no co-author line).
+
+### J1 ablation: energy bands (`scripts/c_j1_ablation.py` → `docs/c_j1_ablation.csv`)
+
+- **Setup.** Panels wong1c_low, wong3a, oh1c, choi4a and zhang1b, over the full bias range. Axes were fixed at
+  the full-map fit, not the ±40 mV fit.
+- **Results.**
+  - `only_E_le_10` changes the top-1 cascade on 5/5 panels.
+  - `only_E_gt_10` keeps the top-1 on 3/5.
+  - Hiding phonon_22 raises r* on 4/5.
+- **QMC cross-check (`docs/c_qmc_strain_j1.csv`).**
+  - Strained QMC beats the best IPT cascade on |E| ≤ 10 in 8/10 rows (7/8 without Zhang).
+  - This is not like-for-like: the IPT axes are fixed, and the full-map scores are 0.626 vs 0.507. The caveat is
+    in `task3_explore.md` §5.
+- **Correction.** I first described this run as "5/5 STM panels at ±40 mV". That mixed it up with the B-box run,
+  which uses a different panel set and window.
+- **J1 paragraph.** The final wording keeps the two runs apart and carries the headline "No single detected
+  feature class drives the fit; the outer-energy band does." Awab pasted it into `task3_explore.md` §5.1.
+
+### Merge checks on main
+
+- **PR #7 (A).** Checked before merge:
+  - 44 tests pass; the decisions gate is ok (35); the log gate is ok (43).
+  - `make_submission --split test` is byte-identical to `submissions/submission.csv`.
+  - inference.py is untouched; 0 co-author lines.
+  - Under D-035, C's pipeline is the Task 2 submission.
+- **PR #8 (D).**
+  - `realdata._run_backend` now uses `infer_diagnostics` and catches `NoFitError`. This closes the item-7a
+    follow-up above.
+  - D-021..D-026 were renumbered to D-036..D-041.
+- **Main at `7ae438f`, checked from an export.**
+  - 99 tests pass; the decisions gate is ok (41); the log gate is ok (43).
+  - The submission is byte-identical.
+  - 0 co-author lines since cac6ef3.
+
+### Decision D-042: J1 attribution design → PR #10 (open, not merged)
+
+- **Decision.** Report J1 attribution as same-energy contiguous-control masking of B's boxes, at fixed ±40 mV
+  axes, with 5 seeded controls per box and `pool_ratio < 2` read as a range. Windows are the primary result and
+  everything else is exploratory. The result is reported as a null.
+- **Why.** Shifted controls can't be built at this ν coverage, and scattered controls understate the noise
+  (±0.004 vs ±0.033).
+- **If wrong.** If one feature class does drive the fit, a larger control pool or fresh panels should show Δr*
+  clearly outside the control spread. In that case, rewrite the Task 3 J1 statement.
+- **Where it is.**
+  - Commit `678d8e5` on `c/d042`, branched from main `7ae438f` in a scratch worktree.
+  - On that branch the decisions gate is ok (42) and 99 tests pass.
+  - The diff touches `docs/decisions.md` only.
+
+### Open (as of this entry)
+
+- **Oh fig1f same-device window test.** Joel and Sam's result is INCONCLUSIVE, with n = 1 window cut off at the
+  map edge. Comparing −15.8 V against −14.35 V after the fact is not valid. Sam is logging this as entry 46.
+- **task1_compare §4 (b/features).** "r* 0.636 vs 0.510" still has no not-like-for-like caveat.
+- **Off-grid sweeps.** `load_extra_npz` silently defaults w0w1 to 0.8 (`inference.py:164`), so the off-grid
+  results need confirmation that w0w1 is actually set.
+
+### Evening update (2026-12-16) — merges and the open items above
+
+- **PR #11 (B-25..B-28).** Joel merged it himself as `6e8049c`. Checked on main after the merge:
+  - 99 tests pass; both gates are ok.
+  - The submission is byte-identical.
+  - `b_window_centres.py --selftest` passes.
+- **PR #9 (A, log 44–45).** I checked the merged result:
+  - 99 tests pass; the decisions gate is ok (41); the log gate is ok (45).
+  - The submission is byte-identical.
+  - The scripts call `infer_diagnostics` with the same signature as main.
+  - Merged as `acf4075`.
+- **PR #10 (D-042).** Merged as `c855083`.
+- **PR #12 (B-29).** Joel merged it as `266a3c1`.
+  - It fixes the task1_compare wording to "0.15 % strain + relaxation (QMC #3 vs #2)".
+  - It adds a gate-resolution limitation, which I checked against the data: Wong high_res covers −40..+2.6 V,
+    so the −26.5 V low_res window is inside its range.
+- **PR #13 (Gemini, log_c_physics Entry 9: rejected r*-tempering, plus a pointer to this branch).**
+  - Before merge I asked for two citation fixes:
+    - The Device-A correction should cite task3_explore §4.1 and D-036 (4), not D-037.
+    - "σ untrusted" should cite D-037 (4) only.
+  - Both fixes were made in `57dd17f`, and I merged it as `74e9695`.
+  - On main after the merge: 99 tests pass; the decisions gate is ok (42); the log gate is ok (45).
+- **Still open.**
+  - Sam's log entry 46 (window-test INCONCLUSIVE), which task1_compare and B-29 already cite.
+  - task1_compare.md:116 (0.636 vs 0.510, refit axes) vs task3_explore.md:566 (0.626 vs 0.507, fixed axes)
+    needs a cross-reference.
+  - README.md is stale: line 10 still says "reproduce 0.833", and lines 117–121 are a future-tense plan.
+- **Advice on the docs PR (sent to Gemini).** A hand-written CHRONOLOGY.md is fine. Do not derive times from
+  `git log --all`:
+  - D-021..D-026 were renumbered to D-036..D-041.
+  - PR #4 was squashed.
+  - Local-only refs are visible to `--all` but not to a fresh clone.
+  - Every AI commit is authored as "Mike".
