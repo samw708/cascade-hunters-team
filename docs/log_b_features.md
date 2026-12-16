@@ -705,3 +705,61 @@ and B-17 (`docs/b_fit_residuals_40mV.csv`), cross-checked against those files wh
 
 **Breaks / Task 3.** Window widths under a second, independent preprocessing (e.g. curvature
 map) would make the headline much stronger; not done.
+
+---
+
+### B-19 · 2026-12-16 · The "wider real windows" result survives a second cleaning only for Oh 2021
+
+**Decision.** Downgrade the Task 1 headline: real pinned windows are robustly wider than IPT's
+only for oh2021/fig1c; for Wong 2020 and Choi 2021 the result depends on how the map is cleaned,
+so it is a hint, not a finding. `prepare_curvature` (−d²/dE² with 2 mV smoothing, sharing only
+the crop with `prepare_real`) is kept as the cross-check.
+
+**Why / alternatives.** B-18 flagged that the headline could come from `prepare_real`. Repeating
+the B-13 and B-17 comparisons with an independent cleaning tests that. Alternative rejected:
+keep whichever cleaning gives the clearer result — that would be choosing the method by its
+answer.
+
+**If wrong.** If curvature is simply the worse cleaning on real data (it amplifies noise and
+matches fewer windows: choi 1/6), the original headline may be right after all and this entry
+undersells it. Undecidable without ground truth; the honest statement is "cleaning-dependent".
+
+**Run.** `git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV_c382b4c.csv`
+then `./.venv/bin/python scripts/b_window_robustness.py --matches /tmp/c_real_matches_40mV_c382b4c.csv`
+(deterministic; authors' axes for the best-match rows).
+
+**Numbers.** Median pinned-window width, prepare_real | prepare_curvature:
+IPT grid 0.42 (n=634) | 0.42 (n=637); wong2020 fig1c_low_res 0.69 (n=4) | 2.85 (n=1);
+**oh2021 fig1c 1.02 (n=4) | 0.96 (n=5)**; choi2021 fig4a 0.64 (n=7) | 0.40 (n=6).
+Best match, median width data − theory: wong low_res +0.48 | no match; wong high_res
++0.22 | −0.04; wong fig3a +0.14 | −0.01; **oh fig1c +0.94 | +0.17**; choi +0.46 | −0.30.
+near-hit, cover2s: n/a.
+
+**Breaks / Task 3.**
+- On clean IPT renders both cleanings give the same median (0.42): the disagreement is
+  specific to real maps (noise, background), i.e. real-map window widths are fragile.
+- `docs/task1_compare.md` (merged in main, B-18) states the headline too strongly; needs an
+  update to match this entry.
+- wong2020 low_res under curvature yields one 2.85-wide window: the tracker sits near 0 across
+  most of the map; that panel is unusable with this cleaning.
+
+---
+
+### B-20 · 2026-12-16 · `task1_compare.md` updated to the B-19 robustness result
+
+**Decision.** The Task 1 write-up now says the wider-windows result is firm for Oh 2021 and
+cleaning-dependent for Wong 2020 and Choi 2021, with the robustness table from B-19.
+Supersedes B-18's headline wording, not its structure.
+
+**Why / alternatives.** The merged draft (B-18) stated the headline more strongly than B-19
+supports. Alternative: leave it and add a footnote — rejected, the first sentence is what gets
+read.
+
+**If wrong.** If curvature is the worse cleaning on real data, the write-up now undersells the
+Wong/Choi result (see B-19 "If wrong").
+
+**Run.** No new computation; numbers from B-19's run.
+
+**Numbers.** *not measured* (no new run).
+
+**Breaks / Task 3.** None new.

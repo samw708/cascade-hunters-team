@@ -4,16 +4,19 @@
 > theory, and set them side by side. Where does theory work, and where does it fail?"*
 
 Owner: B. Every number below cites the log entry (`docs/log_b_features.md`, B-n) or file that
-produced it. Draft — 2026-12-16.
+produced it. Draft — 2026-12-16, revised after the robustness check (B-19).
 
-**In one sentence:** real pinned windows are wider than IPT predicts; the reset at ν ≈ 0 agrees;
-for the other resets and branch energies our detection on real data is too weak to say.
+**In one sentence:** in Oh 2021 the pinned windows are clearly wider than IPT predicts, and
+Wong 2020 / Choi 2021 point the same way under one map cleaning but not under another; the reset at
+ν ≈ 0 agrees; for the other resets and branch energies our detection on real data is too weak to say.
 
 ## Short answer
 
-- **Pinned windows: theory is too narrow.** Real pinned windows are wider than in IPT theory, both
-  against the whole IPT grid and against each sample's best-matching cascade. This is the most
-  robust result here and agrees with the organisers' note that IPT narrows the windows.
+- **Pinned windows: theory is too narrow — firmly for Oh 2021, tentatively elsewhere.** With our
+  standard cleaning, every sample's windows are wider than IPT's, against the whole IPT grid and
+  against each best-matching cascade, as the organisers' note that IPT narrows the windows
+  predicts. A second, independent cleaning (curvature map) keeps the result only for Oh 2021; for
+  Wong 2020 and Choi 2021 it disappears (B-19). So: one robust case, two cleaning-dependent ones.
 - **The reset at ν ≈ 0: theory works.** Every real map shows it, at a position within ~0.4 of
   where all IPT cascades put it.
 - **Other resets and branch energies: not decided.** Our detector finds too few resets on real
@@ -67,6 +70,23 @@ Against each sample's best match (C's common ±40 mV fits, `c/inference` @ `c382
 Every matched case is ≥ 0: real windows are as wide or wider. On the full ±75 mV window the
 sign flipped with the axis choice on two panels (B-16); on the common ±40 mV window it does not.
 
+**Robustness check: a second, independent cleaning** (B-19, `scripts/b_window_robustness.py`).
+`prepare_curvature` takes −d²/dE² of the map (2 mV smoothing) and shares nothing with
+`prepare_real` except the crop. On clean IPT renders both give the same median width (0.42).
+On real maps they disagree:
+
+| | median width: prepare_real | curvature | best match, data − theory: prepare_real | curvature |
+|---|---|---|---|---|
+| Oh 2021 fig1c | 1.02 | **0.96** | +0.94 | **+0.17** |
+| Wong 2020 fig1c_low_res | 0.69 | 2.85 (one window; unusable) | +0.48 | no match |
+| Wong 2020 fig1c_high_res | — | — | +0.22 | −0.04 |
+| Wong 2020 fig3a | — | — | +0.14 | −0.01 |
+| Choi 2021 fig4a | 0.64 | 0.40 | +0.46 | −0.30 |
+
+Only Oh 2021 is wider under both. Curvature amplifies noise and matches fewer windows (Choi:
+1 of 6), so it is not obviously the better cleaning either; we report the dependence rather than
+pick the cleaning that gives the clearer answer.
+
 ### 2. Resets — theory works at ν ≈ 0; elsewhere undecided
 
 - ν ≈ 0: IPT puts it at −0.05…+0.05 (5–95 %, all 86 cascades); measured −0.05 (Oh), 0.24
@@ -102,8 +122,8 @@ D's comparison) widens them in nature.
   3–23 with threshold choice, and there is no ground truth to pick one (B-15). Reset and
   branch-energy statements above are therefore limited to ν ≈ 0 and single examples.
 - **Preprocessing.** `prepare_real` suppresses structure broader than ~6 mV and anything present
-  at all gates (B-11). It is applied identically to theory, which protects the comparison, but
-  not the absolute widths.
+  at all gates (B-11). It is applied identically to theory, but real-map window widths still
+  change with the cleaning (B-19): the window result is robust for Oh 2021 only.
 - **Axes.** Real ν is the authors' calibration (±0.5 V reading accuracy) or C's fit, whose
   `gamma_tip` sits at its bound on 3 of 5 STM panels (C; A: misspecification). Window residuals
   are robust to this on the ±40 mV fits; reset residuals are not tested for it.
@@ -119,6 +139,7 @@ D's comparison) widens them in nature.
 git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV.csv
 ./.venv/bin/python scripts/b_fit_residuals.py --matches /tmp/c_real_matches_40mV.csv \
     --out docs/b_fit_residuals_40mV.csv                                  # best-match residuals (B-17)
+./.venv/bin/python scripts/b_window_robustness.py --matches /tmp/c_real_matches_40mV.csv  # second cleaning (B-19)
 ./.venv/bin/python scripts/b_real_first_look.py --plot /tmp/real.png      # real maps + tracked band (B-11)
 ```
 
