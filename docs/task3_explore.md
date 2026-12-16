@@ -61,8 +61,19 @@ rd.consistency_check()        # §4
 | choi2021natphys | STM dI/dV, **AB site** (Fig. 4a label), lock-in Y channel | fit, flagged | – |
 | zhang2026 | planar tunnelling through 2–6 layer hBN, averaged over the whole sample | fit, flagged | – |
 | hu2025 | optical reflectance dR/R0 of a WSe2 exciton sensor (its meta: "This is NOT dI/dV") | not fitted | **refused: different observable** |
-| xiao2026 | quantum twisting microscope (momentum-resolved tunnelling vs rotation angle) | not fitted | **refused: different observable** |
+| xiao2026 | quantum twisting microscope, three kinds of panel: Fig. 3a/3b momentum scans (dI/dV vs probe rotation and bias at fixed ν); Fig. 4a/4b dI/dV vs bias and gate at one fixed momentum (flat-band region / Γ) with per-pixel ν_2d shear, i.e. momentum-resolved, not the momentum-averaged local A_loc of the IPT grid. `theory/qmc/for_ai.pdf` Slide 5 (`cascade_plot_4`): at Γ "one continuously moving central peak … following μ(ν)", unlike the pinned central peak of the local spectra (Slides 3–4). `mu_*.npz`: μ(ν) curves | not fitted | **refused: different observable** |
 | yu2022 | scanning SET, local compressibility dμ/dn | not fitted | **refused: different observable** |
+
+**μ(ν) and compressibility data** (hu2025, yu2022, zhang2026 `fig2b_dmu_dn` / `fig2c_mu`, xiao2026
+`mu_*.npz`). `theory/ipt/*.npz` does contain μ(ν), so a separate 1D matcher on μ(ν) is possible in
+principle. We refuse these panels here for three reasons, and none of them depends on the fit
+results:
+- (i) `CascadeMatcher` is calibrated only on 2D dI/dV maps. studio-kit-spectro sets no threshold
+  without calibration on the scored quantity, and no μ(ν) pseudo-experiment exists to calibrate on.
+- (ii) Călugăru et al. (arXiv:2509.18256) show that IPT's μ(ν) differs from QMC's by up to 10 meV
+  at ν ≈ 0.6–0.9. `theory/qmc/` ships no μ(ν) reference to measure that bias the way §2.1 does for
+  the windows, so a μ(ν) fit would carry an unquantified solver bias.
+- (iii) hu2025 is an indirect optical proxy: exciton reflectance dR/R0 of a WSe2 sensor, not μ.
 
 C independently chose the same four datasets to fit and the same three to leave out (D-021).
 `fit_experiment()` returns refused datasets without calling the backend.
@@ -83,8 +94,13 @@ Each value below comes from `panel_meta` through `rd.calibration()`, `rd.pin_kwa
 | wong2020/fig3b | unvalidated (Device B) | 9.79 | −1.1 | −4.48..+4.71 | ±100 | ~6 | **9** | 0.490 | Landau quantisation; IPT is zero field |
 | oh2021/fig1d | unvalidated | 12.12 | 3.5 | −3.59..−1.94 | ±10 | 0.2 | 0 | 0.606 | zoom-in: 1.65 ν, under the 2 ν minimum |
 
-"Validated" means C's `infer` has been run on the panel. The rest are opt-in through
-`fit_experiment(name, key=...)` and come back labelled "unvalidated". zhang2026's
+The 5 default panels (`realdata.VALIDATED_PANELS`) are the primary cascade figure of each paper
+(Wong's Fig. 1c at both resolutions). This list was frozen before C's ablation runs. The rest are
+opt-in through `fit_experiment(name, key=...)` and come back labelled "unvalidated".
+wong2020/fig3a (Device B, AB site, 0.2 % heterostrain, 0 T) is opt-in here, and C later ran it
+in `docs/c_j1_ablation.csv` and `docs/c_qmc_strain_j1.csv` under the same pins. Pinned refit:
+(1.08, 10, 0.7), r* = 0.510, at_bound = ε, w0/w1, γ_tip, which is +0.03° above the authors' 1.05°.
+It is the key strained-QMC showcase (§5.1). zhang2026's
 `fig2b_dmu_dn` and `fig2c_mu` aren't dI/dV maps: `build_pe` raises and the panel is returned as
 `refused`.
 
@@ -92,6 +108,12 @@ Each value below comes from `panel_meta` through `rd.calibration()`, `rd.pin_kwa
 Choi and 0.22 ν on Zhang. That's looser than C's own free-axis bound (±0.211 ν), so on those
 panels the pinned fit wasn't pinned at all. The pin is now 0.05 ν, converted to volts per panel,
 with `dv_rel_tol = 0.01`.
+
+**Pinning V/ν does not leak θ.** V/ν = e·n_s(θ)/C_g, so a known gate capacitance C_g would turn V/ν
+into an angle. But C_g is unknown and differs per device (1.29 V/ν on Choi vs 12.12 V/ν on Oh), and
+no forwarded key carries an absolute capacitance or carrier density. Zhang's calibration note gives
+only the ratio C_g/C_b ≈ 1/27. So the gate calibration fixes the filling scale only, never θ.
+Reporting both the free and the pinned fit keeps that axis constraint visible.
 
 **Blind inputs.** Only the keys in `PANEL_META_ALLOW` reach the fit. Every input is asserted to
 contain no "twist" string, and a test checks this on all 8 map panels. This allowlist caught a
@@ -182,7 +204,9 @@ by 0.30–0.42 in ν, and no ε on the grid closes the gap.
 
 ### 2.2 Strain control: QMC #3 (0.15 %) minus QMC #2
 
-Same model, 11.6 K, symmetric phase; only strain differs (`strain_control()`).
+Same THF model, 11.6 K, symmetric phase. QMC #3 differs from #2 in **two** ways, not one: 0.15 %
+strain **and** lattice relaxation (`theory/qmc/for_ai.pdf` Slide 4 and the QMC README: relaxation
+"yes" for #3 vs "no" for #2). `strain_control()` therefore measures combined strain + relaxation.
 
 | k | width, no strain | width, 0.15 % strain | Δwidth (strain) | Δreset (strain) | IPT Δwidth / Δreset (§2.1) |
 |---|---|---|---|---|---|
@@ -198,8 +222,12 @@ alone, and the two effects can't be separated from the windows.
 **Guard: strain does not explain wider real windows.** The tension runs the other way too. Strain
 *narrows* the pinned windows, the same direction as IPT's bias, so it cannot be the reason real
 maps show windows wider than IPT's. Yet strained QMC #3 correlates *better* with the full real maps
-than unstrained QMC #2 does. That gain comes from finite-bias, strain-split features (~±10 meV),
-not from the zero-bias windows. (The full-map correlation is a teammate's check, not re-computed on
+than unstrained QMC #2 does. That gain comes from finite-bias, strain-split features, not from the zero-bias windows. Slide 4
+lists "persistent maxima at finite bias, swapping between positive and negative ν" for #3. Measured on
+this branch, #3 has a 3–20 meV side maximum at 104 of 117 fractional fillings vs 70 of 228 for #2. The
+median position is −6.8 meV for ν > 0 and +9.0 meV for ν < 0, so ≈ ±7–9 meV, swapping sign with ν.
+These features sit inside the |E| ≤ 10 meV band, which is the band where strained QMC beats the best
+IPT cascade in 8/10 cases (§5.1). (The full-map correlation is a teammate's check, not re-computed on
 this branch.) We therefore claim only that strain and solver bias are degenerate in the window
 widths; we do **not** claim strain accounts for any window being wider than IPT predicts. Assumption: the QMC README doesn't restate θ or ε for #3. If those
 differ from #2 as well, this control mixes effects.
@@ -276,7 +304,13 @@ closer to Wong. That's weak evidence. It says nothing about 0.2–0.4 K ordered-
 6 K (above). The real maps go the other way: across devices measured at 2–20 K they fit the IPT
 grid *worse* as T drops (teammate's cross-dataset check, not re-computed here). Both facts together
 point at physics IPT does not contain. The candidate is the ordered phase that CT-QMC finds at
-5.8 K (`cascade_plot_5`, K-IVC / VP), not thermal smearing. This does **not** mean 11.6 K is the
+5.8 K (`cascade_plot_5`, K-IVC / VP), not thermal smearing. `theory/qmc/for_ai.pdf` Slide 6 gives
+the mechanism: in the ordered phase the fractional-filling spectrum has "two peaks symmetric around
+0 … and a small central spectral minimum" plus a "harder gap at integer fillings". Symmetric IPT
+instead puts a single peak at E = 0, so cold maps can diverge from it even with perfect parameters.
+Slides 9–11 (`temperature_plot_1–3`, symmetric phase) independently support the null 6 vs 11.6 K
+result: thermal smearing of the peaks sets in only around 200 K (ν = −2, −1.5) and 100 K (ν = 0),
+far above both temperatures. This does **not** mean 11.6 K is the
 optimal temperature for Choi (0.4 K) or any other sample. It means the symmetric-phase grid misses
 low-T physics at every temperature we can run.
 
@@ -352,6 +386,15 @@ disagreement is the grid edge talking, not a measurement.
   ε at 4 on Wong low/high and Zhang, and γ_tip at its search bound on Wong low_res and Choi. 4 of 5
   pinned fits sit on the w0/w1 = 0.7 slice. This is the same corner pile-up B reports in
   `task1_compare.md` §4. It points to a missing ingredient in the model, not to shared parameters.
+- **ε = 4 is not the solver bias.** Wong low_res (r* 0.198), Wong high_res and Zhang (r* 0.142) sit at
+  the **lower** ε = 4 floor. §2's IPT window bias pushes ε **up**: IPT widens its windows by raising
+  ε, so QMC #2 reads as ε 9–10 (§5.1) and Choi lands at ε 9. The ε = 4 fits come from elsewhere, and
+  the ablation shows where:
+  - On Wong low_res, the pinning region alone (|E| ≤ 10) moves ε to 10 (+6), while the outer branches
+    alone (|E| > 10) keep ε = 4.
+  - On Zhang, ε stays at 4 with the phonon gap hidden.
+  - So the ε floor reflects outer-branch (|E| > 10 meV) and, on Zhang, phonon-gap mismatch, not the
+    narrow-window bias.
 
 ---
 ## 4. Consistency: intra-device control and "Device A" (J2)
@@ -701,3 +744,29 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
   - oh2021/fig1d raises NoFitError, now caught as `unfit`.
   - Zhang's phonon gap dominates its fit.
   - ε is refused everywhere.
+
+## References and data licences
+
+**Theory and solver**
+- tbg-ipt solver: `omniscale-ai/tbg-ipt` (pinned clone in `vendor/`, never committed; D-014).
+- THF model and DMFT: G. Rai, L. Crippa et al., Phys. Rev. X 14, 031045 (2024). CT-QMC reference
+  spectra (`theory/qmc/`) as provided by L. Crippa.
+- QMC `cascade_plot_1` (8-band model, Madrid group): A. Datta et al., Nat. Commun. 14, 5036 (2023).
+- THF parameters: D. Călugăru et al., arXiv:2303.03429 (tables used for the grid and D-025).
+- IPT vs QMC μ(ν): D. Călugăru et al., arXiv:2509.18256.
+
+**Experimental data (CC BY 4.0)**
+- D. Wong et al., Nature 582, 198 (2020).
+- M. Oh et al., Nature 600, 240 (2021).
+- Y. Choi et al., Nat. Phys. 17, 1375 (2021).
+- Q. Hu et al., Nat. Commun. 16, 9516 (2025).
+- Z. Zhang et al., Nat. Commun. 17, 9785 (2026).
+
+**Experimental data shared for the hackathon only (no open licence)**
+- J. Xiao et al. (S. Ilani group), Nature 653, 68 (2026); U. Zondiner et al., Nature 582, 203 (2020).
+- J. Yu et al. (B. E. Feldman group, Stanford), Nature Physics 18, 825 (2022).
+- We thank the authors for sharing these files. They are used under the written permission given to
+  the MIC Hackathon 3 participants and are **never committed to this repository**. All data are read
+  from the Hugging Face cache (`data/`, `*.npz` gitignored).
+
+Licence terms as stated in each dataset's `meta.json` and the `omniscale-ai/cascade-hunters` README.

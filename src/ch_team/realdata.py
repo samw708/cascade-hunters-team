@@ -36,8 +36,12 @@ DIFFERENT_OBSERVABLE = ("xiao2026", "yu2022", "hu2025")
 FITTED = ("wong2020", "oh2021", "choi2021natphys", "zhang2026")
 
 REFUSED = {
-    "xiao2026": "quantum twisting microscope: momentum-resolved tunnelling vs rotation angle, "
-                "not a local dI/dV(V_b, V_g) map",
+    "xiao2026": "quantum twisting microscope (QTM), three panel kinds, none a local dI/dV(V_b, V_g) "
+                "map: Fig. 3a/3b = dI/dV vs tunnelling momentum (probe rotation) and bias at fixed "
+                "filling; Fig. 4a/4b = dI/dV vs bias and gate at one fixed momentum (flat-band region / "
+                "Gamma), filling per pixel in nu_2d (strong shear), i.e. momentum-resolved A(k, w), not "
+                "the momentum-averaged local A_loc the IPT grid gives; mu_*.npz = 1D chemical potential "
+                "mu(nu) (compressibility), a different observable",
     "yu2022": "scanning single-electron transistor: local compressibility dmu/dn, not dI/dV",
     "hu2025": "optical reflectance contrast dR/R0 of a WSe2 exciton sensor vs photon energy; "
               "a compressibility proxy, not dI/dV (its meta.json says so)",
