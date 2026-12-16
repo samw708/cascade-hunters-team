@@ -112,3 +112,31 @@ def test_infer_pinned_axes_respects_bounds_on_real_data():
     assert isinstance(pred, Prediction)
     assert abs(ax.dv_per_nu - dv0) <= 0.01 * dv0 + 1e-6
     assert abs(ax.v_cnp - vc0) <= 0.5 + 1e-6
+
+
+def test_no_fit_raises_instead_of_fake_answer():
+    from ch_team.inference import NoFitError
+    rng = np.random.default_rng(5)
+    r = theory_index()[0]
+    pe = make_pseudo(load_theory(r["name"]), params_for(PROFILES["noisy-tip"], LEVELS["easy"], rng),
+                     Grid.like("wong2020-low"), rng, max_nu_gap=0.151)
+    keep = np.abs(np.asarray(pe["gate"])) < 4.0                # ~0.8 nu of gate: too narrow to score
+    narrow = dict(pe, gate=np.asarray(pe["gate"])[keep], didv=np.asarray(pe["didv"])[:, keep])
+    one_col = dict(pe, gate=np.asarray(pe["gate"])[:1], didv=np.asarray(pe["didv"])[:, :1])
+    for bad in (narrow, one_col):
+        with pytest.raises(NoFitError):
+            predict(bad)
+
+
+def test_infer_diagnostics_contract():
+    from ch_team.inference import infer_diagnostics
+    rng = np.random.default_rng(11)
+    rows = theory_index()
+    for theta, edge in ((1.04, False), (1.10, True)):
+        r = next(r for r in rows if abs(r["theta"] - theta) < 1e-6 and r["eps"] == 7)
+        pe = make_pseudo(load_theory(r["name"]), params_for(PROFILES["noisy-tip"], LEVELS["easy"], rng),
+                         Grid.like("wong2020-low"), rng, max_nu_gap=0.151)
+        pred, ax, diag = infer_diagnostics(pe)
+        assert pred == infer(pe)[0]
+        assert 0.9 < diag["r_star"] <= 1.0                     # clean synthetic: near-perfect template match
+        assert ("theta" in diag["at_bound"]) == edge            # grid-edge answer is flagged, interior is not

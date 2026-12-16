@@ -36,6 +36,9 @@ SIGMA_THETA_FLOOR = 0.005
 SIGMA_EPS_FLOOR = 0.15
 SIGMA_W0W1_FLOOR = 0.01
 
+class NoFitError(ValueError):
+    """No axis setting left enough valid gate columns to score any cascade."""
+
 # Physics-derived warm-broadening levels from _pseudo_set.FAMILIES (0 = clean, 1 = medium, 2 = hard)
 WARM_BROAD_SPECS = (
     # (name, prior_weight, params_override)
@@ -351,6 +354,8 @@ class CascadeMatcher:
 
     def _compute_marginal_terms(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
         """Run Stages 1-3 to get (best_alpha, list of (log_prior, overlap_pen, corrs_(n_banks, n_cas)))."""
+        if len(pe["gate"]) < 2 or len(pe["bias"]) < 2:
+            raise NoFitError("map needs at least 2 gate and 2 bias samples")
         X, bias = _preprocess_didv(pe["didv"], pe["bias"])
         gate = np.asarray(pe["gate"], dtype=float)
         if gate[1] < gate[0]:
@@ -475,12 +480,35 @@ class CascadeMatcher:
         )
         return pred, axis_fit
 
-    def infer(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
-        """Full inference returning (Prediction, AxisFit)."""
+    def infer_diagnostics(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+        """(Prediction, AxisFit, diag).
+        diag["r_star"]: best template correlation over all scored axis settings, the fit-quality
+            number to report beside every real-data estimate.
+        diag["at_bound"]: names stuck at an edge. theta/eps/w0w1 = point estimate on the library grid
+            edge (true value may be off-grid); axis names = fitted axis within 1% of its search range
+            of the active bound (axis absorbing misfit).
+
+        Raises NoFitError when no axis setting gives enough valid gate columns (e.g. a gate window
+        too narrow for the search).
+        """
         best_alpha, terms = self._compute_marginal_terms(
             pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol
         )
-        return self._prediction_from_terms(best_alpha, terms)
+        if not terms:
+            raise NoFitError("no axis setting gave enough valid gate columns to score any cascade")
+        pred, axis_fit = self._prediction_from_terms(best_alpha, terms)
+        bounds = self._nominal_axis_config(pe, np.sort(np.asarray(pe["gate"], dtype=float)),
+                                           dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)[1]
+        at_bound = [n for n, v, g in (("theta", pred.theta, self.thetas), ("eps", pred.eps, self.epsilons),
+                                      ("w0w1", pred.w0w1, self.w0w1s))
+                    if np.isclose(v, g.min()) or np.isclose(v, g.max())]
+        at_bound += [n for n, v, (lo, hi) in zip(("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip"), best_alpha, bounds)
+                     if min(v - lo, hi - v) <= 0.01 * (hi - lo)]
+        return pred, axis_fit, dict(r_star=max(float(np.max(c)) for _, _, c in terms), at_bound=at_bound)
+
+    def infer(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+        """Full inference returning (Prediction, AxisFit). Raises NoFitError (see infer_diagnostics)."""
+        return self.infer_diagnostics(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)[:2]
 
 
 @lru_cache(maxsize=1)
@@ -489,14 +517,19 @@ def _get_matcher():
 
 
 def infer(pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
-    """Run inference and return both (Prediction, AxisFit)."""
+    """Run inference and return both (Prediction, AxisFit). Raises NoFitError (see CascadeMatcher.infer)."""
     return _get_matcher().infer(pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)
 
 
+def infer_diagnostics(pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+    """(Prediction, AxisFit, dict(r_star=..., at_bound=[...])). Raises NoFitError."""
+    return _get_matcher().infer_diagnostics(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)
+
+
 def predict(pe) -> Prediction:
-    """axes -> warped correlation + axis/broadening marginalization -> tolerance-aware Prediction."""
-    pred, _ = _get_matcher().infer(pe)
-    return pred
+    """axes -> warped correlation + axis/broadening marginalization -> tolerance-aware Prediction.
+    Raises NoFitError instead of returning a fake (uniform) answer."""
+    return infer(pe)[0]
 
 
 def write_submission(rows, path):
