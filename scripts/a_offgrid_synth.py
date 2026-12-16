@@ -1,6 +1,6 @@
 """Synthetic off-grid test: leave the edge out of C's library. Lab log entries 32-33.
 
-    PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_offgrid_synth.py [--per-cell 4]
+    PYTHONPATH=src python scripts/a_offgrid_synth.py [--per-cell 4]
 
 Fresh pseudo-experiments from the organisers' forward model at theta = 1.10 (top) and 1.00 (bottom);
 C's matcher (read-only, origin/c/inference d6e6046) is built with a reduced library so the truth sits
@@ -45,10 +45,8 @@ def matcher(keep):
 def run(M, items):
     out = []
     for pe, *_ in items:
-        best_alpha, terms = M._compute_marginal_terms(pe)
-        r_star = max(float(np.max(c)) for _, _, c in terms)
-        pr, _ = M._prediction_from_terms(best_alpha, terms)
-        out.append((pr.theta, r_star, max(pr.posterior.values())))
+        pr, _, diag = M.infer_diagnostics(pe)
+        out.append((pr.theta, diag["r_star"], max(pr.posterior.values())))
     return np.array(out)
 
 

@@ -1596,3 +1596,94 @@ points the off-grid cascade reproduces to 0.1 %. ν = 3.90 was not re-run.
 D's file). (2) Matching on a cascade that contains a multistable filling can depend on which branch
 the run landed on; any Task 3 claim that rests on ν ≈ 1.7 at θ = 1.12° should be checked against
 both runs. (3) Only ν = 1.70 was re-run, twice.
+
+## 2026-12-16 — 44. Pre-registration: same-device test by pinned-window spacing (Wong fig1c vs Oh Fig. 1f), extraction by B
+
+**Decided.** Re-open the "two measurements of one device" question (entries 26–27: INCONCLUSIVE, no
+zero-bias dips in Oh Fig. 1f) with a different marker: pinned windows, which B found far more
+stable on real maps than finite-bias resets (B-14 to B-17). Window edges do not sit at an
+independently known filling, so the test is relative: the same device on the same gate should put
+the same windows the same number of volts apart in both maps. Window **centres**, not edges, are
+used: real windows are wider than theory (B-17), and width may change between 6 K and 0.2 K. A
+centre does not move when a window widens symmetrically about it; an edge does. Fixed here before any window is extracted from either map. Only the maps' axes have been read
+(below). B extracts; A scores.
+
+**Command.** Extraction (B), code frozen at main 1124035 (`src/ch_team/features.py` md5
+264faa8be596899cee5bea1d68c763f8):
+1. Load. Wong 2020 Device A via `cascade_hunters.load_experiment("wong2020", panel)`; Oh 2021
+   Fig. 1f via `scripts/real_oh_device_b.py:load` (file from `scripts/fetch_external.py`, md5
+   8c3ea5b80f0904d5290dfdad37fe1a39; the incomplete −36.6 V column is dropped, as in entry 27).
+2. Filling axis for both maps: Wong Device A's data-derived calibration (entry 18: V_cnp = 1.36 V,
+   9.400 V/ν), ν = (V_g − 1.36)/9.400. It only sets B's `numax` crop and is undone in step 4, so
+   the statistic is in volts. Using the same map for both keeps the crop identical in volts:
+   |ν| ≤ 3.8 ↔ V_g ≥ −34.36 V.
+3. `prepare_real(didv, bias, nu)` and `find_pinned_windows(didv, bias, nu)`, all defaults (emax
+   40 mV, numax 3.8, smooth 6 mV; tol 5 mV, min_cols 2, min_jump 15 mV; B-6, B-11). No setting
+   is changed per map, no window removed by hand.
+4. Report every window as centre_V = 1.36 + 9.400 · center_nu, with start/end and n_cols.
+Panels: **primary Wong fig1c_high_res** (V_g −40.0..2.6 V, step 0.15 V, covers Fig. 1f's range);
+secondary Wong fig1c_low_res (step 1.0 V, reported, not a verdict). Oh Fig. 1f: V_g −36.4..−10.0 V,
+step 0.2 V.
+
+**Metrics.** **not measured** yet. Rule, fixed here:
+- *Candidates.* Oh windows: all of them. Wong windows: centre within Oh's span ± 3 V (allows a
+  cooldown offset drift of ~0.3 ν, 2020 vs 2021), after the crop, i.e. [−34.36, −7.0] V.
+  n = min(#Oh, #Wong candidates). Alignments: every pairing of a contiguous run of n Oh windows
+  with a contiguous run of n Wong windows, both in gate order.
+- *Fit per alignment.* Least squares centre_Oh = s · centre_Wong + c. Keep alignments with
+  0.70 ≤ s ≤ 1.30 and |c − (1 − s) · m| ≤ 3 V, where m is the mean matched Wong centre (that is,
+  the offset at the matched windows is within the drift allowance).
+- *Uncertainty.* σ_s = √(0.05² + 2 (Δ_Oh² + Δ_W²) / S_W²): 5 % spot-to-spot lever-arm spread
+  from twist disorder (entry 26), plus one gate step per centre (Δ_Oh = 0.2 V, Δ_W = 0.15 V for
+  high_res), over S_W, the span of the matched Wong centres.
+- *Verdicts.* INCONCLUSIVE if n < 2, if no alignment survives, or if surviving alignments give s
+  values more than 2σ_s apart. Otherwise (one alignment, or several within 2σ_s; the one with
+  the smallest |c − (1 − s) m| is reported): **PASS** if |s − 1| ≤ 2σ_s, **FAIL** otherwise.
+- *Reported, not a verdict.* s on low_res; the implied Fig. 1f lever arm s · 9.400 V/ν; the
+  offset at the matched windows; window widths in both maps (B-17's widening at 0.2 K).
+
+**Reading.** A PASS says the two papers' maps of one device keep the same gate-to-filling
+response at the pinned windows. A FAIL with one clean alignment says they do not: spot-to-spot
+angle beyond 5 %, or a changed gate stack. An INCONCLUSIVE is not a pass. If it comes back
+INCONCLUSIVE, the table entry reads "inconclusive: no reliable second marker" (B's proposal).
+
+**Failure modes.** (1) Fig. 1f spans only ~2.6 ν after the crop, so n is at most 2–3; with n = 2,
+s is fixed exactly by the alignment and only the alignment rules guard against a wrong pairing.
+(2) At 0.2 K the superconducting gap (ν −2 to −3) sits near E = 0 and could be read as a pinned
+band; it is not removed (no hand edits). Its effect shows up as an extra or shifted Oh window.
+(3) A window that widens asymmetrically moves its centre. (4) Tip gating shears features with
+bias. The centres come from bands within ±5 mV of E = 0, where the shear is smallest, but it is
+not removed. (5) The detector's settings were chosen on theory renders (B-6), not on these maps;
+that keeps them blind to this test but not necessarily right for 0.2 K data.
+
+## 2026-12-16 — 45. A's real-data results reproduce on main's C matcher; scripts switched to `infer_diagnostics()`
+
+**Decided.** C's matcher has been on `main` since 1124035 (247 changed lines in `inference.py`
+since the d6e6046 our entries 28–41 pinned). Check that A's logged numbers survive, and move A's
+scripts off C's private methods (`_compute_marginal_terms`, `_prediction_from_terms`) to C's
+public `infer_diagnostics()` / `NoFitError`. Two stages, so a change in C's matcher and a change
+from the switch cannot hide each other. Criterion, fixed before the re-runs: same best match
+(θ, ε, w0/w1) and same r* to the printed digits as the logged entries; the CSV byte-identical.
+A's own edge flags (entry 30 rules) are kept; C's `diag["at_bound"]` is not substituted for them.
+
+**Command.** Stage 1: scripts unchanged, `PYTHONPATH=src` on main 1124035 (no worktree):
+`a_sample_table.py`, `real_choi_temperature.py --work ~/ch-data-scout/choi2021/extracted`,
+`real_matched_window.py`, `a_offgrid_synth.py`. Stage 2: the same four after the switch
+(`M.infer_diagnostics(...)` → (Prediction, AxisFit, diag), r* = `diag["r_star"]`, a
+`NoFitError` returns the "no fit" row as before). Outputs diffed with download-progress and
+timing text stripped; `git diff results/` for the CSV.
+
+**Metrics.** Stage 1 vs the log: `results/real_samples_a.csv` byte-identical to the committed file
+(entry 41); Choi r* 0.2847 / 0.4518 / 0.5131 / 0.5367 with the same best matches, verdict SUPPORTS
+(entry 29); all six matched-window fits and r* identical (0.628 / 0.599 / 0.409 / 0.555 / 0.650 /
+0.630), verdict CONDITIONS DOMINATE (entry 40); the off-grid test identical in every arm (edge
+fractions 0.625 / 0.062 / 0.729 / 1.000 / 0.562 / 0.833, all AUCs), verdicts unchanged (entry
+33). Stage 2 vs stage 1: all four outputs identical.
+
+**Reading.** C's changes since d6e6046 (extra cascades, pixel masks, diagnostics) leave the default
+matcher's real-data answers unchanged, and the switch is a pure refactor. `docs/REPRODUCE_A.md` now
+runs entries 28–33 and 39–41 from main without a worktree; entries 17 and 19 stay pinned to d6e6046,
+because they record the A-vs-C comparison at that time.
+
+**Failure modes.** (1) "Identical" is at printed precision, not bit-level, except the CSV. (2)
+Entries 17 and 19 were not re-run on main.

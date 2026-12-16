@@ -1,6 +1,6 @@
 """Per-sample table: best match + where the theory fails. Lab log entries 30-31.
 
-    PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py
+    PYTHONPATH=src python scripts/a_sample_table.py
 
 One row per real STM gate map (also results/real_samples_a.csv, with a |V_b| <= 40 mV refit per row, entry 41): C's best match (C's CascadeMatcher, read-only at origin/c/inference
 d6e6046), A's data-derived calibration and tip gating (realaxes), sample conditions quoted from the
@@ -25,7 +25,7 @@ ohb = _load("real_oh_device_b", ROOT / "scripts" / "real_oh_device_b.py")
 ra = sys.modules["ch_team.realaxes"]
 import cascade_hunters as ch
 from cascade_hunters.io import theory_index
-from ch_team.inference import CascadeMatcher                    # C's, read-only
+from ch_team.inference import CascadeMatcher, NoFitError        # C's, read-only
 
 TOL_DV, TOL_VC = 0.01, 0.5                                       # C's real-data mode (entry 19)
 GRID = {k: sorted({r[k] for r in theory_index()}) for k in ("theta", "eps", "w0w1")}
@@ -97,11 +97,11 @@ def panels():
 
 
 def fit(M, pe, tol):
-    best_alpha, terms = M._compute_marginal_terms(pe, dv_rel_tol=tol[0], vcnp_tol=tol[1])
-    if not terms:                                                   # C's matcher found no usable axis window
+    try:
+        pr, ax, diag = M.infer_diagnostics(pe, dv_rel_tol=tol[0], vcnp_tol=tol[1])
+    except NoFitError:                                              # C's matcher found no usable axis window
         return None
-    r_star = max(float(np.max(c)) for _, _, c in terms)
-    pr, ax = M._prediction_from_terms(best_alpha, terms)
+    r_star = diag["r_star"]
     v0 = pe["panel_meta"]["gate_to_filling"]["V_g_cnp"]; dv0 = pe["panel_meta"]["gate_to_filling"]["V_per_nu"]
     edges = [n for n, v in (("theta", pr.theta), ("eps", pr.eps), ("w0w1", pr.w0w1))
              if np.isclose(v, GRID[n][0]) or np.isclose(v, GRID[n][-1])]
