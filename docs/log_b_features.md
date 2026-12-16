@@ -678,3 +678,30 @@ Resets matched 0–3 per panel. near-hit, cover2s: n/a.
   A's corner finding. "Data windows wider than the match" is then partly "wider than that one
   corner cascade" — the comparison has less spread than it looks.
 - Reset residuals still anecdotal (B-11–B-15).
+
+---
+
+### B-18 · 2026-12-16 · Task 1 write-up: lead with pinned windows, claim nothing on other resets
+
+**Decision.** `docs/task1_compare.md` states one firm result (real pinned windows are wider than
+IPT's, against the grid and against each best match), one agreement (the ν ≈ 0 reset), and
+explicitly no claim on other resets or branch energies. Teammates' fit-corner and strained-QMC
+findings are quoted as context, attributed, not as B's results.
+
+**Why / alternatives.** The judges score the argument (organisers' docs). The window result is
+supported by two independent comparisons (B-13 grid, B-17 best match) and survives the axis
+choice on the ±40 mV fits; the reset and energy results rest on 0–3 detected features per map
+(B-11, B-14, B-15). Alternative: report all features with equal weight — rejected, it would
+present detector noise as physics.
+
+**If wrong.** If the wider windows come from `prepare_real` rather than the data, the headline is
+an artefact; it is applied identically to theory, which protects the comparison but not the
+absolute widths. Not yet checked with a second preprocessing.
+
+**Run.** No new computation; all numbers taken from B-13 (`figures/b_task1/task1_numbers.txt`)
+and B-17 (`docs/b_fit_residuals_40mV.csv`), cross-checked against those files when writing.
+
+**Numbers.** *not measured* (no new run).
+
+**Breaks / Task 3.** Window widths under a second, independent preprocessing (e.g. curvature
+map) would make the headline much stronger; not done.
