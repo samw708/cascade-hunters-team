@@ -529,3 +529,37 @@ near-hit, cover2s: n/a.
 - One panel per sample; wong2020 fig1c_high_res and the AB-site panels (wong fig3a/b) unused.
 - QMC references (`theory/qmc`) not yet compared; that is the direct test of "IPT narrows
   windows / moves resets earlier".
+
+---
+
+### B-14 · 2026-12-16 · Rejected: column density is not why real maps give few resets
+
+**Decision.** Do not bin real maps down to the pseudo-experiment column count. The missing
+resets on real data have another cause; the working hypothesis is now that real maps carry
+several branches at once and the single-path tracker (B-4) follows only one.
+
+**Why / alternatives.** Hypothesis from B-11/B-13: real maps have 460–490 columns (Δν ≈ 0.017)
+vs 75 on pseudo-experiments, so a reset might be smeared over several columns and never exceed
+the 15 mV step. Tested by binning to 300/150/76 columns. Result against it: (1) wong2020 already
+has 72 columns (Δν 0.106) and still gives only 2 resets; (2) binning oh2021/choi2021 does not
+add resets, it only makes them unstable (choi's 0.24 disappears at 300 columns, a −0.9 one
+appears). The 15 mV threshold is not the limit either: every up-step of the tracked band above
+it is already reported (largest steps 18–57 mV). The tracked path simply has few big jumps.
+
+**If wrong.** If smearing does matter at some intermediate density not tested, a binned
+variant could still help; the test covered 76–300 columns only.
+
+**Run.** `./.venv/bin/python scripts/b_real_column_test.py` (deterministic).
+
+**Numbers.** Resets (ν) by column count:
+- wong2020 (72 native): 0.40, 1.67
+- oh2021: 460 → −2.99, −0.05, 2.22 · 300 → −2.90, −0.05, 1.45, 2.22 · 150 → −0.08, 2.22 ·
+  76 → −0.05, 1.44
+- choi2021: 489 → −2.04, 0.24, 3.67 · 300 → −2.05, −0.91 · 150 → −2.03, −0.89, 3.51 ·
+  76 → −2.75, −0.95, 3.54
+near-hit, cover2s: n/a.
+
+**Breaks / Task 3.** Blocks A's ask (same-device lever arm from finite-bias resets on Wong
+fig1c + Oh fig1f) until resets are found reliably. Next candidate fix: detect resets on every
+visible branch (per-column peaks, onset of new branches at the top) instead of one tracked path.
+Also open: some real maps may genuinely show fewer large resets than IPT; cannot separate yet.
