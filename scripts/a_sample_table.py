@@ -2,13 +2,13 @@
 
     PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py
 
-One row per real STM gate map: C's best match (C's CascadeMatcher, read-only at origin/c/inference
+One row per real STM gate map (also results/real_samples_a.csv, with a |V_b| <= 40 mV refit per row, entry 41): C's best match (C's CascadeMatcher, read-only at origin/c/inference
 d6e6046), A's data-derived calibration and tip gating (realaxes), sample conditions quoted from the
 papers, and misfit flags. Rules (calibration choice, tolerances, off-grid control) fixed in entry 30.
 The authors' angle is shown only next to the finished fit. Writes runs/sample_table.md (git-ignored).
 Unconverted maps are read from scratch folders outside the repo and never committed.
 """
-import copy, sys, importlib.util
+import copy, csv, sys, importlib.util
 from pathlib import Path
 import numpy as np
 
@@ -127,8 +127,34 @@ def note(key, edges, deshear_gamma=None):
     return "; ".join(out) or "none flagged"
 
 
+CSV_COLS = ["sample", "variant", "device", "site", "T_K", "B_T", "strain", "calibration",
+            "theta_full", "eps_full", "w0w1_full", "r_star_full", "max_p_full", "at_edge_full",
+            "theta_40mV", "eps_40mV", "w0w1_40mV", "r_star_40mV", "theta_authors_check_only", "flags"]
+
+
+def crop40(pe):
+    """|V_b| <= 40 mV, the common window of entry 38 (eps depends on the window)."""
+    rows = np.abs(pe["bias"]) <= 40.0 + 1e-9
+    return dict(bias=pe["bias"][rows], gate=pe["gate"], didv=pe["didv"][rows], panel_meta=pe["panel_meta"])
+
+
+def csv_row(M, key, variant, lab, pe, tol, res):
+    dev, site, T, B, strain, th_auth, partial = COND[key]
+    r40 = fit(M, crop40(pe), tol)
+    f = lambda v, fmt: "" if v is None else format(v, fmt)
+    pr, _, r, mp, edges = res if res is not None else (None, None, None, None, [])
+    flags = note(key, edges) if res is not None else "no fit: gate window too narrow for C's axis search"
+    return dict(sample=key, variant=variant, device=dev, site=site, T_K=T, B_T=B, strain=strain, calibration=lab,
+                theta_full=f(pr and pr.theta, ".2f"), eps_full=f(pr and pr.eps, "g"), w0w1_full=f(pr and pr.w0w1, ".1f"),
+                r_star_full=f(r, ".3f"), max_p_full=f(mp, ".2f"), at_edge_full=" ".join(edges),
+                theta_40mV=f(r40 and r40[0].theta, ".2f"), eps_40mV=f(r40 and r40[0].eps, "g"),
+                w0w1_40mV=f(r40 and r40[0].w0w1, ".1f"), r_star_40mV=f(r40 and r40[2], ".3f"),
+                theta_authors_check_only=th_auth, flags=flags)
+
+
 def main():
     M = CascadeMatcher()
+    rows_csv = []
     lines = ["| sample | device / site | T, B | strain | calibration | best match theta (authors) | eps | w0/w1 | max_p | r* | at edge / bound | where the theory fails (flags) |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     ctrl = {}
@@ -140,12 +166,14 @@ def main():
                    f"C's matcher returns no candidate: gate window too narrow for its axis search |")
             lines.append(row); print(row, flush=True)
             if key in ("wong ext4b", "wong ext4a"): ctrl[key] = (float("nan"), th_auth)
+            rows_csv.append(csv_row(M, key, "as measured", lab, pe, tol, None))
             continue
         pr, ax, r, mp, edges = res
         if key in ("wong ext4b", "wong ext4a"): ctrl[key] = (pr.theta, th_auth)
         row = (f"| {key} | {dev} / {site} | {T:g} K, {B:g} T | {strain} | {lab} | {pr.theta:.2f} ({th_auth:.2f}) | {pr.eps:g} | "
                f"{pr.w0w1:.1f} | {mp:.2f} | {r:.3f} | {', '.join(edges) or '-'} | {note(key, edges)} |")
         lines.append(row); print(row, flush=True)
+        rows_csv.append(csv_row(M, key, "as measured", lab, pe, tol, res))
         if t is not None and t.verdict != "unresolved" and abs(t.kappa) > 2 * ra.KAPPA_FLOOR:
             pd = ra.deshear(pe, t.kappa); pd["panel_meta"] = pe["panel_meta"]
             res2 = fit(M, pd, tol)
@@ -155,6 +183,7 @@ def main():
                    f"{pr2.theta:.2f} ({th_auth:.2f}) | {pr2.eps:g} | {pr2.w0w1:.1f} | {mp2:.2f} | {r2:.3f} | {', '.join(e2) or '-'} | "
                    f"{note(key, e2)} |")
             lines.append(row); print(row, flush=True)
+            rows_csv.append(csv_row(M, key, f"tip gating removed (kappa {t.kappa:+.3f} V/mV)", lab, pd, tol, res2))
     t4b, t4a = ctrl["wong ext4b"][0], ctrl["wong ext4a"][0]
     ok = np.isclose(t4b, GRID["theta"][-1]) and np.isclose(t4a, GRID["theta"][0])
     verdict = (f"Off-grid control (entry 30): ext4b (1.21 deg) -> {t4b:.2f}, ext4a (0.85 deg) -> {t4a:.2f}; "
@@ -163,6 +192,10 @@ def main():
     out = ROOT / "runs" / "sample_table.md"; out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(lines) + "\n\n" + verdict + "\n")
     print(f"wrote {out}")
+    out_csv = ROOT / "results" / "real_samples_a.csv"; out_csv.parent.mkdir(exist_ok=True)
+    with open(out_csv, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=CSV_COLS); w.writeheader(); w.writerows(rows_csv)
+    print(f"wrote {out_csv} ({len(rows_csv)} rows)")
 
 
 if __name__ == "__main__":

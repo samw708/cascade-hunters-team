@@ -1489,3 +1489,43 @@ checked (entry 38 context; not yet a logged test): consistent with the grid imit
 (entry 39), so the rule was fixed knowing roughly what to expect. (2) Wong low_res has only 27
 columns in the window. (3) The Oh Fig. 1f offset is constrained to ±0.5 V around a 2020
 calibration; a drift beyond that would bias its fit.
+
+## 2026-12-16 — 41. Real-sample CSV (`results/real_samples_a.csv`) with a common-window refit; most samples collapse to one corner at ±40 mV
+
+**Decided.** Commit the per-sample results as a machine-readable CSV, the challenge's "best match
+for each real sample", with the best match on each panel's full bias window *and* on the common
+|V_b| ≤ 40 mV window (entry 38: ε depends on the window), plus conditions, calibration, edge
+flags and the misfit notes. The authors' angle is a check column, never an input. Extension of
+`a_sample_table.py` after its pre-registration (entry 30): output columns and the ±40 mV refit
+were added; the entry-30 rules and the markdown table are unchanged (rows identical to entry 31).
+C's code read-only (d6e6046). Fitted parameters only; no measured data is redistributed.
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py` (writes
+`runs/sample_table.md` and `results/real_samples_a.csv`); row-by-row diff of the markdown table
+against entry 31.
+
+**Metrics.** 17 rows (14 maps + 3 tip-gating-removed variants; oh fig1d no fit). Best match, full
+window → ±40 mV (θ / ε / w0w1, r*):
+
+| sample | full window | ±40 mV |
+|---|---|---|
+| wong fig1c_low_res | 1.06 / 4 / 0.7, 0.200 | 1.08 / 10 / 0.7, 0.432 |
+| wong fig1c_high_res | 1.00 / 4 / 0.8, 0.286 | 1.06 / 9 / 0.7, 0.429 |
+| wong fig3a | 1.06 / 9 / 0.7, 0.502 | 1.08 / 10 / 0.7, 0.551 |
+| wong fig3b (9 T) | 1.02 / 9 / 0.7, 0.432 | 1.06 / 9 / 0.7, 0.527 |
+| oh fig1c, oh Fig. 1f | (already ±40 mV) | 1.08 / 8 / 0.7, 0.324; 1.02 / 5 / 0.8, 0.409 |
+| choi fig4a | 1.06 / 9 / 0.7, 0.452 | 1.08 / 10 / 0.7, 0.429 |
+| choi fig4f / g / h / i (2 / 7 / 9.5 / 20 K) | r* 0.285 / 0.452 / 0.513 / 0.537 | r* **0.356 / 0.415 / 0.473 / 0.513** |
+| wong ext4b (authors 1.21°) | 1.02 / 5 / 0.8, 0.287 | 1.06 / 9 / 0.7, 0.373 |
+| wong ext4a (authors 0.85°, not blind) | 1.00 / 4 / 0.7, 0.086 | same (map within ±40 mV) |
+
+**Reading.** (1) On the common window, 12 of the 15 fitted rows land in θ 1.06–1.08, ε 9–10,
+w0/w1 0.7 — including the 1.21° map — so the per-sample best match mostly reports where the grid's
+corner sits, not where the sample sits; the CSV's value is in the flags and the comparisons, not
+in the point estimates. (2) *Post-hoc (not a verdict):* entry 29's temperature ordering survives
+the window change (2 < 7 < 9.5 < 20 K at ±40 mV). (3) The outliers from the corner are the
+sub-kelvin same-device map (Oh Fig. 1f), Oh A's ε 8 and the not-blind 0.85° row.
+
+**Failure modes.** (1) Point estimates carry entry 33's caveat (interior θ for off-grid truths,
+overconfident posteriors); no σ is given for real samples. (2) r* is not comparable across rows.
+(3) The ±40 mV refit was added after entry 30 and was not pre-registered.
