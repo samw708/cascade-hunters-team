@@ -64,8 +64,14 @@ Each entry states what breaks **if the decision is wrong**. That field is the po
 — it is what turns the log into the raw material for the submission writeup, and it is the field
 people skip, so `scripts/decisions_gate.py` fails the build without it. Run it any time:
 
+Alongside it, [`docs/log_c_ml.md`](docs/log_c_ml.md) is the **lab log** — append-only, one entry
+per decision, run, ablation or failure mode, each citing its exact command and seed, its exact
+metrics (per level, per profile, cover2s, runtime), and any failure mode or Task 3 caveat. A number
+we have not measured is written **not measured**, never left blank or inferred.
+
 ```bash
 python scripts/decisions_gate.py        # no dependencies; also runs in CI and under pytest
+python scripts/log_gate.py              # same, for the lab log
 ```
 
 ## Rules of engagement

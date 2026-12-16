@@ -14,3 +14,6 @@ figures/
 vendor/
 runs/
 .DS_Store
+
+# fit cache (keyed by item + fit-source hash)
+.fitcache/

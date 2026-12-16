@@ -1,4 +1,4 @@
-"""Task 3 live analyses (D-026): every number in docs/task3_explore.md sections 3-5 and the off-grid
+"""Task 3 live analyses (D-041): every number in docs/task3_explore.md sections 3-5 and the off-grid
 stretch goal comes from this script, run against C's CascadeMatcher.infer_diagnostics on main.
 
     ./.venv/bin/python scripts/task3_live.py            # ~ a few minutes on an M1
@@ -6,7 +6,7 @@ stretch goal comes from this script, run against C's CascadeMatcher.infer_diagno
 
 Writes docs/d_task3_live.json (small, committed: the record the writeup quotes) and prints a summary.
 Sections:
-  fits          fit_experiment() on the 5 validated panels (free + pinned 0.05 nu, D-024 rules)
+  fits          fit_experiment() on the 5 validated panels (free + pinned 0.05 nu, D-039 rules)
   fig1d         oh2021/fig1d must come back as a clean 'unfit' (NoFitError), not a crash
   consistency   consistency_check() (intra-device Wong pair + cross-device Wong vs Oh)
   qmc_matcher   QMC #2 (cascade_plot_2, rendered cleanly as the f channel) through C's matcher

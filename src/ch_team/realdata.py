@@ -14,7 +14,7 @@ Fit blind. twist_angle_deg in each experiment meta.json is the *check*, never an
 Datasets: wong2020, oh2021, choi2021natphys, hu2025, zhang2026, xiao2026 (quantum twisting
 microscope), yu2022 (local compressibility). The last two are a different observable - say so
 rather than forcing them through the same pipeline. hu2025 is too (optical reflectance of a WSe2
-sensor; its own meta says "This is NOT dI/dV") - see D-021.
+sensor; its own meta says "This is NOT dI/dV") - see D-036.
 
 Vocabulary (plain English):
   pinned window  a range of filling nu where the strongest peak of the spectrum sits at zero
@@ -65,7 +65,7 @@ DEVICE_A = {
                    same_stack_as=None),
 }
 # Owner C's real-data list (wong2020, oh2021, choi2021natphys, zhang2026) matches FITTED, and C
-# also leaves hu2025 / xiao2026 / yu2022 out - agreed independently (D-021).
+# also leaves hu2025 / xiao2026 / yu2022 out - agreed independently (D-036).
 
 CAVEATS = {
     "all": ["IPT grid is at T = 11.6 K; the real STM data were taken at 0.2-6 K (more thermal "
@@ -80,7 +80,7 @@ CAVEATS = {
     "wong2020": ["Fig. 1 (Device A, reported 1.06 deg) and Fig. 3 (Device B, 1.05 deg, 0.2 % "
                  "heterostrain) are different devices."],
     "oh2021": ["Reported 1.13 deg is outside the shipped IPT grid (1.00-1.10 deg) and params.py refuses "
-               "to build solver inputs there; 0.4 % heterostrain. D-025 adds off-grid 11.6 K sweeps at "
+               "to build solver inputs there; 0.4 % heterostrain. D-040 adds off-grid 11.6 K sweeps at "
                "1.12/1.14/1.16 deg (eps 6, 8) from validated Calugaru table rows to bracket it.",
                "Not the same stack as wong2020 Fig. 1: Oh 2021 Methods (arXiv:2109.13944) says "
                "'Device B is Device A from Ref. 20 [Wong 2020]', so the bundled fig1c is Oh Device A "
@@ -106,7 +106,7 @@ CAVEATS = {
 # ----------------------------------------------------------------------------- QMC reference
 QMC_REF = "cascade_plot_2"
 QMC_POINT = dict(theta=1.05, eps=6.0, w0w1=0.8, T_K=11.6, strain=0.0)
-IPT_TWINS = ("th1.04_xi10_eps6", "th1.06_xi10_eps6")   # bracket QMC #2's parameters (D-021)
+IPT_TWINS = ("th1.04_xi10_eps6", "th1.06_xi10_eps6")   # bracket QMC #2's parameters (D-036)
 EPS_GRID = (4, 5, 6, 7, 8, 9, 10)
 THETAS = ("1.04", "1.06")
 INTERVALS = (0, 1, 2)          # windows inside nu in (0,1), (1,2), (2,3); used for the bias
@@ -378,7 +378,7 @@ def qmc_bias(thresholds=(3.0, 4.0, 5.0), primary=4.0):
       * pinned windows and resets of QMC #2, from the nu > 0 side and the mirrored nu < 0 side
         (the gap between the two sides is our handle on *imprecision*);
       * the same on the two IPT grid neighbours th1.04/th1.06 at eps = 6 (they agree to one grid
-        step, so the solver was not re-run: D-021);
+        step, so the solver was not re-run: D-036);
       * delta_width, delta_reset = IPT minus QMC, per interval k (nu in (k, k+1)), k = 0, 1, 2.
         The k = 3 window is reported but excluded: the IPT grid ends at nu = 3.8-4.0;
       * eps_equiv: the eps at which IPT's mean window width equals QMC's. eps_bias = eps_equiv - 6
@@ -433,7 +433,7 @@ def correct_eps(eps_fit, bias):
 # ----------------------------------------------------------------------------- verdicts
 EPS_TOL, THETA_TOL = 1.0, 0.02    # the organisers' near-hit tolerances: the scored quantities
 EPS_TOL_PAD, THETA_TOL_PAD = EPS_TOL + 1e-4, THETA_TOL + 1e-3   # float-safe comparisons
-UNCAL = " (C's sigmas ignored: uncalibrated on real data, D-022)"
+UNCAL = " (C's sigmas ignored: uncalibrated on real data, D-037)"
 
 
 @lru_cache(None)
@@ -459,7 +459,7 @@ def blind_verdicts(pred, bias, axis_sensitive=None, sigmas_trusted=False):
             QMC #2 puts w0/w1 = 0.8 and 0.9 within ~0.03 in correlation (qmc_baseline_check).
 
     The authors' angle is compared only in post_fit_check(); it cannot change these verdicts.
-    sigmas_trusted=False (always for real data, D-022): C's sigmas have no solver-bias term.
+    sigmas_trusted=False (always for real data, D-037): C's sigmas have no solver-bias term.
     """
     note = "" if sigmas_trusted else UNCAL
     pending = dict(verdict="pending", kind=None, why="no prediction yet (C.predict)")
@@ -584,7 +584,7 @@ def _assert_no_twist(obj, where):
 
 def build_pe(name, panel, e=None):
     """Real panel -> pe dict for C. Calibration goes under pe['panel_meta'] (what C's infer reads;
-    without it C silently assumes 9.5 V/nu, D-022) and pe['meta']. Only PANEL_META_ALLOW keys are
+    without it C silently assumes 9.5 V/nu, D-037) and pe['meta']. Only PANEL_META_ALLOW keys are
     forwarded. Raises ValueError for panels that are not a dI/dV(V_b, V_g) map."""
     e = ch.load_experiment(name, panel) if e is None else e
     missing = [k for k in REQUIRED_ARRAYS if k not in e]
@@ -643,7 +643,7 @@ def _pack(pred, axes, diag=None, top=3):
 
 
 def _nofit_types(backend):
-    """Exception classes that mean 'C could not score this map' (D-026): the backend's own
+    """Exception classes that mean 'C could not score this map' (D-041): the backend's own
     NoFitError if it exposes one, plus ch_team.inference.NoFitError."""
     types = []
     own = getattr(backend, "NoFitError", None)

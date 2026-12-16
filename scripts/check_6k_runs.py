@@ -1,4 +1,4 @@
-"""Upgraded Step D (D-023): 6 K solver runs vs the shipped 11.6 K cascades.
+"""Upgraded Step D (D-038): 6 K solver runs vs the shipped 11.6 K cascades.
 
 Prints missing points, raw pinned windows with reset brackets, and a Baseline-style 2D check
 against wong2020/fig1c. Needs the gitignored solver output in runs/ (docs/worklog_d.md section 7).

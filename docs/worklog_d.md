@@ -49,7 +49,8 @@ These three numbers come from D's own terminal. They weren't re-run in the logge
 We read before writing anything. No files were edited in this phase.
 
 ### What the decision log already settled
-The log held D-001 to D-020, so our first entry would be **D-021**. Three entries shape D's work:
+The log held D-001 to D-020 at the time, so our first entry was **D-021** (renumbered **D-036** when
+PR #7's D-021..D-035 reached `main` first; see section 14). Three entries shape D's work:
 
 - **D-014:** the solver is `tbg-ipt` pinned at commit `ea4a28b`, fetched by `scripts/get_solver.sh`.
 - **D-017:** the IPT-vs-QMC bias is for Task 3 only. The pseudo-experiments were generated from
@@ -188,20 +189,20 @@ yu2022    REFUSED -> scanning single-electron transistor ...
 
 ### Tests, decision, commit
 `tests/test_realdata.py` adds 8 tests, including the sign convention
-`eps_corrected = eps_fit - eps_bias` (fit 8, bias +2 → 6). We logged **D-021**.
+`eps_corrected = eps_fit - eps_bias` (fit 8, bias +2 → 6). We logged **D-036**.
 ```bash
 git branch --show-current                      # d/realdata-setup
 git diff src/ch_team/interfaces.py | wc -l     # 0
 ./.venv/bin/python -m pytest -q                # 18 passed
 python3 scripts/decisions_gate.py              # decisions gate: ok (21 entries)
-git commit -m "Implement qmc_bias, realdata skeleton, unit tests, and D-021"   # 26773f8
+git commit -m "Implement qmc_bias, realdata skeleton, unit tests, and D-036"   # 26773f8
 git push -u origin d/realdata-setup
 ```
 Commit `ca77cfa` added the first version of this log.
 
 ---
 
-## 4. C handoff and D-022 (commit after `c71452f`)
+## 4. C handoff and D-037 (commit after `c71452f`)
 
 C pushed `origin/c/inference` (`d6e6046`) with `infer(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)`.
 We read it without switching branches (`git fetch`, `git show`, `git archive` into `/tmp/c-src`).
@@ -216,7 +217,7 @@ so C quietly fell back to the pseudo-experiment axis (9.5 V/ν). On choi2021, wh
 | ours before the fix | 1.04 | 7 | 0.8 | 8.44 (wrong by 6×) |
 | with twist-stripped `panel_meta` | 1.06 | 9 | 0.7 | 1.25 |
 
-### What we changed (D-022)
+### What we changed (D-037)
 | | Change | Why |
 |---|---|---|
 | a | `build_pe` adds `pe["panel_meta"]` (twist angle stripped, asserted) | C reads the calibration from there |
@@ -245,7 +246,7 @@ wong2020/fig1c_low_res  vs oh2021/fig1c -> inconsistent  (Δθ -0.02, Δε -4, �
 wong2020/fig1c_high_res vs oh2021/fig1c -> inconsistent  (Δθ -0.08, Δε -4, Δw 0.1)
 ```
 What this tells us:
-- ε disagrees by 4 between two samples the papers both call "Device A". D-021 says an ε read
+- ε disagrees by 4 between two samples the papers both call "Device A". D-036 says an ε read
   through IPT is unreliable, but it does **not** predict this pattern. *(Corrected in section 9:
   an earlier version said it did.)* The QMC bias makes QMC-like windows read as *larger* ε (toward
   10, see `qmc_baseline_check`), so it cannot explain Wong landing *low* at ε = 4.
@@ -271,12 +272,12 @@ where C's pinned Wong fit lands.
 | Solver pinned at `ea4a28b` | D-014 | Upstream deletes the commit; our local clone still works |
 | QMC bias only on real data | D-017 | If some test items came from QMC rather than IPT, tasks 1–2 would need the correction too |
 | Predict on all 126 cells | D-018 | Owned by C; it means we don't fill grid gaps with the solver |
-| Compare only with QMC #2 (θ 1.04/1.06 bracket) | D-021 | If the bias differs at other θ/ε, refusing ε everywhere throws away a usable estimate. The bracket can shift windows by at most 0.1, well below the 0.30–0.42 gap |
-| Refuse hu2025 (with xiao2026, yu2022) | D-021 | If its compressibility sawtooth turns out usable, Task 3 loses one sample |
-| Solver only for Task-3 checks (`--maxit 200`, `IPT_TERMS=lmf`, validation then 6 K, no θ > 1.10°) | D-021 | If validation doesn't reproduce the shipped cascade, no solver result is usable. If temperature matters, every real-data fit against the 11.6 K grid carries a second bias |
-| `panel_meta` contract, validated panels, free + pinned axes, no real-data sigmas, 6 K target at (1.06, 4, 0.7) | D-022 | If C moves where it reads the calibration, the fix silently breaks. If the authors' calibrations are off by more than the pin, pinned fits are confidently wrong. A noisy θ shows as "provisional", not "refused" |
-| No temperature correction from 6 K runs; scoped to 6 vs 11.6 K smearing in the symmetric phase; no more 6 K runs | D-023 | If non-converged fillings hide a ~0.15 reset shift, the 11.6 K grid carries up to a third of the IPT–QMC gap as temperature bias. Says nothing about 0.25 K ordered-phase physics |
-| Blind vs post-fit verdicts, per-panel pins (0.05 ν), allowlisted `panel_meta`, per-parameter consistency, strain control, Baseline check of QMC #2 | D-024 | If C's `infer` reads `panel_meta` keys outside the allowlist, they are silently dropped. If 0.05 ν is tighter than the real calibration error, pinned fits are confidently wrong. If QMC #3 differs from #2 in θ/ε too, `strain_control` mixes effects |
+| Compare only with QMC #2 (θ 1.04/1.06 bracket) | D-036 | If the bias differs at other θ/ε, refusing ε everywhere throws away a usable estimate. The bracket can shift windows by at most 0.1, well below the 0.30–0.42 gap |
+| Refuse hu2025 (with xiao2026, yu2022) | D-036 | If its compressibility sawtooth turns out usable, Task 3 loses one sample |
+| Solver only for Task-3 checks (`--maxit 200`, `IPT_TERMS=lmf`, validation then 6 K, no θ > 1.10°) | D-036 | If validation doesn't reproduce the shipped cascade, no solver result is usable. If temperature matters, every real-data fit against the 11.6 K grid carries a second bias |
+| `panel_meta` contract, validated panels, free + pinned axes, no real-data sigmas, 6 K target at (1.06, 4, 0.7) | D-037 | If C moves where it reads the calibration, the fix silently breaks. If the authors' calibrations are off by more than the pin, pinned fits are confidently wrong. A noisy θ shows as "provisional", not "refused" |
+| No temperature correction from 6 K runs; scoped to 6 vs 11.6 K smearing in the symmetric phase; no more 6 K runs | D-038 | If non-converged fillings hide a ~0.15 reset shift, the 11.6 K grid carries up to a third of the IPT–QMC gap as temperature bias. Says nothing about 0.25 K ordered-phase physics |
+| Blind vs post-fit verdicts, per-panel pins (0.05 ν), allowlisted `panel_meta`, per-parameter consistency, strain control, Baseline check of QMC #2 | D-039 | If C's `infer` reads `panel_meta` keys outside the allowlist, they are silently dropped. If 0.05 ν is tighter than the real calibration error, pinned fits are confidently wrong. If QMC #3 differs from #2 in θ/ε too, `strain_control` mixes effects |
 
 ---
 
@@ -291,7 +292,7 @@ where C's pinned Wong fit lands.
   temperature and strain. If their fits disagree, we report that as a finding. *(Section 11: they
   are different stacks, per Oh 2021 Methods.)*
 - **No strain or ordered phases in IPT.** This affects wong2020 Fig. 3 (0.2 %) and oh2021 (0.4 %).
-- **No usable real-data error bars yet.** C's sigmas are ignored (D-022) until a calibrated
+- **No usable real-data error bars yet.** C's sigmas are ignored (D-037) until a calibrated
   solver-bias term exists.
 - **Pinned axes trust the papers' calibrations**, which for Wong were read off figure ticks (~±0.5 V).
 
@@ -355,7 +356,7 @@ nohup caffeinate -i bash -c '
 ' > runs/overnight.log 2>&1 &
 ```
 - Run 1 (θ 1.06°, ε 6, w0/w1 0.8) sits next to the QMC point.
-- Run 2 (θ 1.06°, ε 4, w0/w1 0.7) is where C's pinned Wong fit lands (D-022).
+- Run 2 (θ 1.06°, ε 4, w0/w1 0.7) is where C's pinned Wong fit lands (D-037).
 - Check progress with `tail -f runs/overnight.log`. Look for `NOT conv` lines.
 
 **Step D: morning comparison, 6 K vs the shipped 11.6 K (seconds).**
@@ -461,11 +462,11 @@ high_res nominal           eps4 w0.7   +0.054   -0.003        +0.027            
   excluded. Settling it needs the failed fillings re-converged, which section 7's fixed
   `--maxit 200` rule doesn't allow. This says **nothing** about 0.25–0.4 K physics in the ordered
   phase (Oh, Choi, Zhang): IPT has no ordered phase, and 0.25 K is below its frequency step
-  (section 2). Logged as **D-023**.
+  (section 2). Logged as **D-038**.
 
 ---
 
-## 9. Audit fixes in `realdata.py` (D-024)
+## 9. Audit fixes in `realdata.py` (D-039)
 
 | # | Bug | Fix | Effect on numbers |
 |---|---|---|---|
@@ -535,7 +536,7 @@ They are marked in the writeup as not re-computed on this branch.
 
 ---
 
-## 12. Off-grid parameters and 11.6 K sweeps at 1.12–1.16° (16 Dec 2026, D-025)
+## 12. Off-grid parameters and 11.6 K sweeps at 1.12–1.16° (16 Dec 2026, D-040)
 
 **Parameters.** `vendor/tbg-ipt` has no Călugăru table, only references to it. The arXiv e-print
 of 2303.03429 ships the tables as `tables_for_arxiv_2.pdf` (92 pages, two per angle, θ =
@@ -580,12 +581,12 @@ grep -E "^===|NOT conv|filled|still" runs/offgrid_11p6K.log    # progress
 ```
 The first queue died on a full disk at th1.14_eps6 ν 0.6 (`ENOSPC`, 13:21). `runs/offgrid_11p6K_resume.sh`
 re-ran the remaining five with a 2 GB free-space guard; the queue finished at 15:29. Results in section 13.
-No 2 K runs (D-025 (4)).
+No 2 K runs (D-040 (4)).
 
 
 ---
 
-## 13. Off-grid results, merge of C + B, live Task 3 (16 Dec 2026, D-026)
+## 13. Off-grid results, merge of C + B, live Task 3 (16 Dec 2026, D-041)
 
 **Sweeps.** 245 files, none corrupt. `fill.py` did not resolve ν = 1.70 at θ 1.14 and 1.16, ε 6
 ("still not converged"). Every cascade has max Δν ≤ 0.20 and reaches ν ≥ 3.6. Per-cascade table:
@@ -605,9 +606,10 @@ Cross-machine diff vs Sam's th1.12_xi10_eps8.npz (copied to its own `/tmp` dir, 
 - `pinned_windows` (4 meV) are identical.
 
 **Merge.** `git merge origin/main` (C + B, 30 commits) was clean, with no conflicts. `origin/main`
-stops at D-020, so D-021..D-026 keep their numbers (gate G1 green).
+stopped at D-020 then, so D's entries kept their numbers at that merge (gate G1 green). They
+became D-036..D-041 later, when PR #7 merged first (section 14).
 
-**realdata contract (D-026).**
+**realdata contract (D-041).**
 - `_run_backend` prefers `infer_diagnostics`, then `infer`, then `predict`.
 - `_pack` keeps `r_star`, `at_bound` and `kept_frac`.
 - `NoFitError` per mode → panel `status = "unfit"` with the reason.
@@ -650,3 +652,19 @@ Headline numbers (all in task3_explore §§3–6):
   (`test_mixed_fitted_and_unfit_panels_give_partial`).
 - Corrected: Wong low_res on fitted axes has two windows, 3.1 and 2.5 ν wide (median 2.8), not
   "one spans 2.8 ν".
+
+## 14. Final merge of `origin/main` (PR #7) and renumbering (16 Dec 2026)
+
+**Merge.** PR #7 (`a/axis-fit`, D-021..D-035) reached `main` first, so `git merge origin/main`
+conflicted in `docs/decisions.md`. Resolution: Sam's D-021..D-035 kept byte-identical (the first
+766 lines match `origin/main`), followed by D's six entries renumbered in order:
+D-021 → D-036, D-022 → D-037, D-023 → D-038, D-024 → D-039, D-025 → D-040, D-026 → D-041.
+Cross-references to D's entries were updated only in D's files (`realdata.py`, `test_realdata.py`,
+`task3_explore.md`, this worklog, `check_6k_runs.py`, `task3_live.py`) and inside D-036..D-041.
+Historical mentions of the original numbers (sections 1 and 13) say so explicitly.
+
+**Entry 43 folded in.** task3_explore §6 and D-041 now state the pre-registered cross-machine
+verdict as **PARTIAL** (38/40 fillings within ≤ 0.1 %; 2 reset-edge points differ) and cite Sam's
+same-machine re-runs of ν = 1.70 (84 % and 11 % of peak from his original), which make the outlier
+solver multistability, not machine dependence. §6 adopts Sam's Oh summary: matching does not
+localise Oh A; independent θ must come from gate calibration.

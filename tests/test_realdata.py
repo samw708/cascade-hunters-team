@@ -173,7 +173,7 @@ def test_censored_bias_refuses_eps_as_biased():
 
 
 def test_real_data_sigmas_are_ignored_by_default():
-    """C's real-data sigmas are uncalibrated (D-022): neither a huge nor a tiny sigma may decide a verdict."""
+    """C's real-data sigmas are uncalibrated (D-037): neither a huge nor a tiny sigma may decide a verdict."""
     v = rd.blind_verdicts(Prediction(1.04, 6.0, 0.8, theta_sigma=0.5, eps_sigma=2.0), UNBIASED)
     assert v["eps"]["verdict"] == "provisional" and v["theta"]["verdict"] == "provisional"
     v = rd.blind_verdicts(Prediction(1.04, 6.0, 0.8, theta_sigma=1e-4), UNBIASED)
@@ -206,7 +206,7 @@ def test_post_fit_check_statuses(theta, reported, status):
     assert rd.post_fit_check(None, 1.06)["status"] == "unavailable"
 
 
-# ----------------------------------------------------------------------------- D-022 contract
+# ----------------------------------------------------------------------------- D-037 contract
 class _FakeBackend:
     """Stands in for C's inference: records every pe it receives and every infer() kwarg.
     theta is looked up per panel (pinned) and +0.04 deg off when the axes are free."""
@@ -338,7 +338,7 @@ def test_tolerances_are_padded_consistently():
     assert all(rd._same_box(a, b).values())
 
 
-# ----------------------------------------------------------------------------- D-026 contract
+# ----------------------------------------------------------------------------- D-041 contract
 class _DiagBackend:
     """Has both infer_diagnostics and infer; realdata must prefer infer_diagnostics."""
     def __init__(self):

@@ -233,7 +233,7 @@ fetched.
 ---
 
 ## D-015 — Perfect axes score 1.00; the entry is the axis fit
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 **Context.** We did not know how much of the hard-tier loss the axis fit could recover, or whether
 better features and a posterior were also required.
@@ -261,7 +261,7 @@ measures that directly, and its plateau confirms the conclusion survives realist
 ---
 
 ## D-016 — Acceptance target for `fit_axes`: nu_rms ≤ 0.02
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-024*
 
 **Context.** D-015 shows exact axes suffice but says nothing about how exact.
 
@@ -372,8 +372,400 @@ submittable, which matters because a broken `main` at submission time is a disqu
 **If wrong.** Slight overhead for a 4-person 3-day project. Accepted.
 
 ---
+## D-021 — The lever arm is resolved per template, not from the gate span alone
+*2026-12-15 · Samuel · active*
 
-## D-021 — QMC bias from cascade_plot_2 only; solver only for task-3 checks; hu2025 refused
+**Context.** `edge_scale` reads `dv_per_nu` from the clipped gate span, assuming every cascade
+spans ν = ±4. It came out systematically biased by −0.25 V (−2.6 %).
+
+**Decision.** Let every template imply its own lever arm, `dV_c = (span + step) / (2·nu_max_c)`,
+and pick the one whose rendered cascade correlates best. `refine_scale()` does this in four gate
+renders, because only four distinct `nu_max` values exist.
+
+**Why.** `nu_max` is **not** 4.0 across the grid: it is 3.70 (×1), 3.80 (×13), 3.90 (×32),
+4.00 (×40). **62 of 86 cascades never reach ν = 4**, so assuming they do under-reads `dV` by up to
+7.5 % — which accounts for the entire measured bias (median `nu_max` ≈ 3.9 ⇒ −2.5 % ⇒ −0.24 V on
+9.5, against −0.2517 measured). The lever arm therefore cannot be determined without knowing which
+cascade generated the item; it is only identifiable jointly. The one-gate-step correction is
+separate and geometric: `clip_gate` keeps the columns just *inside* the range, so the raw span
+under-reads by half a step at each end.
+
+**Measured.** `nu_rms` 0.0797 → **0.0305**, `nu_max` 0.1408 → 0.0648, `dv` bias −0.2517 → −0.0122 V.
+
+**If wrong.** If the hidden test items were rendered from cascades whose `nu_max` we mis-tabulate,
+the implied lever arm is wrong for those. Checkable against `theory/ipt/index.csv`.
+
+---
+
+## D-022 — Fit the axis parameters jointly; never one at a time
+*2026-12-15 · Samuel · active*
+
+**Context.** D-019 replaced a sequential attack order with a joint fit on reasoning grounds. We
+then tested the sequential instinct once more, scanning `v_cnp` alone on a 0.25 V grid with the
+other terms zeroed.
+
+**Decision.** Confirmed and hardened: all four symmetry-visible parameters
+(`v_cnp`, `c_nl`, `de0`, `gamma_tip`) are fitted in one optimisation. No staged or
+one-parameter-at-a-time variant.
+
+**Why.** The isolated scan is **32× worse**: median |error| 5.02 V versus 0.155 V for the joint
+Nelder-Mead fit. Zeroing `de0` and `gamma_tip` while scanning `v_cnp` destroys the symmetry
+objective, because a bias offset mimics a gate offset in the mirrored comparison. The parameters
+are genuinely coupled, so improvements must come from better joint optimisation (multi-start,
+different simplex), never from decomposition.
+
+**If wrong.** None — this is a measured comparison of two implementations, both retained in history.
+
+---
+
+## D-023 — Particle-hole symmetry is the primary landmark, not reset positions
+*2026-12-15 · Samuel · active*
+
+**Context.** D-019 proposed regressing the gate map on reset positions at integer filling.
+
+**Decision.** Use the global particle-hole symmetry of the map — `A(w, −ν) = A(−w, ν)` — as the
+objective for the axis fit. Reset detection is not required.
+
+**Why.** Reset positions are not sharp enough: ranking columns by frame-to-frame change, only 17 %
+of the twelve largest jumps fall within 0.1 of an integer filling, with offsets up to 0.4 — an
+order of magnitude coarser than the 0.02 target. The symmetry is exact by construction (the ν < 0
+side *is* the mirror) and uses the whole map at once, so it localises `v_cnp` to the grid
+resolution on a noisy hard item. It is also blind to `dv_per_nu` by construction — negation
+commutes with scaling — which is what forces D-021, and separates `de0` (even in ν) from
+`gamma_tip` (odd).
+
+**Consequence for the contract.** A no longer needs B's reset detector, so the D-019 amendment
+coupling them is withdrawn. B still needs resets for task 1 features.
+
+**If wrong.** On real experimental data the particle-hole symmetry is only approximate (strain,
+disorder), so task 3 may need the reset-anchor route after all. Pseudo-experiments are exactly
+symmetric by construction.
+
+---
+## D-024 — `nu_rms` is telemetry, not an acceptance criterion
+*2026-12-15 · Samuel · active*
+
+Supersedes D-016.
+
+**Context.** D-016 accepted `fit_axes` on median `nu_rms` ≤ 0.02. v2 of the fit met it (0.0191,
+from 0.0305) and the end-to-end score got *worse*.
+
+**Decision.** `nu_rms` is development telemetry only. Acceptance is paired end-to-end near-hit on
+frozen item banks. Any future proxy metric requires a logged sensitivity audit first: perturb each
+fitted parameter alone, record (proxy delta, score delta), and state in the entry **what the proxy
+cannot see**.
+
+**Why.** `nu_rms` measures the *filling* axis. `gamma_tip` shifts the *energy* axis, so two of the
+five fitted parameters lie in the proxy's null space — it is structurally incapable of seeing the
+failure that cost a day. Worse, D-016's threshold was calibrated by interpolating true axes toward
+the baseline's assumption, a one-dimensional error family that no real fit produces; the real fit's
+errors are five-dimensional and their *direction* matters.
+
+**Tripwire.** Any paired check where the proxy improves while weighted near-hit falls forces review
+of this entry.
+
+**If wrong.** Some extra evaluation compute. Asymmetrically cheap against the alternative.
+
+---
+
+## D-025 — Ship the gate-axis correction only; bias axis gated off
+*2026-12-15 · Samuel · superseded by D-031*
+
+**Context.** `fit_axes` recovers five parameters. Applying all of them regressed the score.
+
+**Decision.** `apply_axes` applies the gate map (`v_cnp`, `dv_per_nu`, `c_nl`) and leaves the bias
+axis (`de0`, `gamma_tip`) off. `APPLY_BIAS_AXIS = False`. Flipping it requires a paired study.
+
+**Why.** Paired over n = 100 hard/miscalibrated items across 4 seeds, identical items through every
+arm, near-hit with 95 % CI on the paired difference against the null:
+
+| arm | near | paired Δ vs null |
+|---|---|---|
+| null | 0.530 | — |
+| **fit, gate only** | **0.890** | **+0.360 ± 0.113** |
+| fit, gate + de0 | 0.880 | +0.350 ± 0.113 |
+| fit, gate + de0 + gamma_tip | 0.640 | +0.110 ± 0.130 |
+| oracle, gate only | 0.870 | +0.340 ± 0.116 |
+| oracle, all five | 0.990 | +0.460 ± 0.102 |
+
+Two readings. First, **the fitted gate correction is statistically indistinguishable from the
+perfect one** (0.890 vs 0.870) — the gate axis is solved. Second, the bias axis *does* carry real
+headroom (+0.12, oracle 0.87 → 0.99), but our `gamma_tip` is too poorly identified to claim it:
+median |error| 1.3 meV per unit filling is ~5 meV of spurious shift at the edges, and applying it
+costs −0.25. The general rule: **do not correct what you cannot estimate** — a fitted correction
+ships only when applying the noisy estimate beats applying nothing.
+
+**If wrong.** We leave +0.12 near-hit on the table. Reclaimable only by a better `gamma_tip`
+estimator, validated by noise injection before integration.
+
+---
+
+## D-026 — Frozen item banks, paired arms, no seed/version confounds
+*2026-12-15 · Samuel · active*
+
+**Context.** The v1 "0.50 → 0.80" result and the v2 "regression" were both measured on n = 20-25
+unpaired items at *different seeds*, changing the code and the data in the same comparison. At that
+size one item is 4-5 points. A fixed arm (oracle, gate only) scored 0.84 / 0.96 / 0.80 / 0.92 / 0.80
+across five seeds at n = 25 — so both the earlier 0.84 and the later 1.00 were draws from the same
+distribution, and neither was evidence of anything.
+
+**Decision.** Comparisons run identical items through every arm. The item bank never changes in the
+same comparison as the code. Report per-item outcomes and the paired difference with a CI, never a
+bare rate. Screen at n = 100, decide at n = 400, with a separate untouched bank for promotion.
+
+**Why.** Paired n = 100 resolves Δ ≈ 0.12; unpaired n = 25 resolves nothing. Both of our false
+conclusions — one optimistic, one pessimistic — came from the same flaw, so being right the second
+time was luck, not method.
+
+**If wrong.** The banks could be unrepresentative of the hidden test mixture; checked against the
+60 dev items, which stay quarantined.
+
+---
+
+## D-027 — Standing do-no-harm check on saturated profiles
+*2026-12-15 · Samuel · active*
+
+**Decision.** Every candidate change is scored on all four profiles, including the ones already at
+ceiling. A net loss of two or more items on a saturated profile blocks the change pending
+investigation. Also report mean |applied correction| on zero-distortion items, which should be ~0.
+
+**Why.** The failure announced itself for free: `noisy-tip` went 1.00 → 0.96, a profile with no
+axis distortion where a correction can only do harm. We had that signal one step before the
+forensics and did not look. The cheapest diagnostic available is "did I break what already worked".
+
+**If wrong.** Occasional false blocks from noise; the paired CI distinguishes them.
+
+---
+## D-028 — Fit cache keyed by (item hash, fit-source hash)
+*2026-12-15 · Samuel · active*
+
+**Context.** `fit_axes` costs 4.4 s/item; applying a fit costs milliseconds. Every ablation was
+re-paying the fit, which is why the subset-lattice study that diagnosed D-025 ran a day late.
+
+**Decision.** `ch_team.cache` stores each fit on disk under `(item content hash, hash of
+nuisance.py + interfaces.py)`. `fit_many()` fills misses across processes. Editing the fitting code
+invalidates every entry automatically.
+
+**Why.** Measured: 4.4 → 1.36 s/item cold on 8 workers, and **8300x** on a warm cache (21.7 s → 3 ms
+for 16 items). That makes the full fitted x oracle x correction-subset lattice the default rather
+than a luxury, which is the only reason D-029 below was affordable.
+
+**If wrong.** A stale key would score old fits against new code. The source hash guards it; the
+symptom would be an impossible result, so check the key before theorising.
+
+---
+
+## D-029 — `gamma_tip` must reach sigma <= 0.4 meV per filling to be worth applying
+*2026-12-15 · Samuel · superseded by D-031*
+
+**Context.** D-025 gated the bias axis off but left +0.12 near-hit unclaimed. Before trying to
+improve the estimator, establish what accuracy would actually pay — the discipline D-024 demands.
+
+**Decision.** The bias-axis correction ships only when `gamma_tip` residuals satisfy
+sigma <= 0.4 meV per unit filling **and** fewer than ~5 % of items exceed 2.0.
+
+**Why.** Noise injection on oracle axes, paired, n = 100 hard/miscalibrated, adding N(0, sigma) to
+the true `gamma_tip`, against the 0.870 gate-only reference:
+
+| sigma | near | paired Δ |
+|---|---|---|
+| 0.0 | 0.990 | +0.120 ± 0.064 |
+| 0.2 | 0.990 | +0.120 ± 0.064 |
+| 0.4 | 0.970 | +0.100 ± 0.059 |
+| 0.8 | 0.910 | +0.040 ± 0.073 |
+| 1.3 | 0.870 | +0.000 ± 0.084 |
+| 2.0 | 0.630 | −0.240 ± 0.105 |
+
+Nearly all the value survives to sigma = 0.4 and the correction is break-even at 1.3.
+
+**And the current fit is far outside that.** Its actual `gamma_tip` residuals: median |err| 1.38,
+p90 3.25, max 4.27, mean +0.63 (biased). **82 % of items exceed the 0.4 bar and 33 % exceed 2.0** —
+i.e. a third of items land in the actively destructive zone. This also explains why real `fit_full`
+lost 0.25 while a Gaussian sigma = 1.3 injection lost nothing: the real residual is heavy-tailed, so
+the median is survivable and a large minority are catastrophic. `de0` and `gamma_tip` errors are
+uncorrelated (−0.07), so this is not cross-parameter coupling — `gamma_tip` is simply not
+identified by the symmetry objective, which constrains it only weakly.
+
+**If wrong.** We forgo +0.12. Acceptable while 33 % of items would be made worse.
+
+---
+
+## D-030 — Specialise: depth on the axis fit, do-no-harm everywhere else
+*2026-12-15 · Samuel · superseded by D-035*
+
+**Context.** Whether to pursue excellence in one component or competence across all four.
+
+**Decision.** Concentrate depth on the axis fit, and specifically now on `gamma_tip`. Do **not**
+invest in better features or a richer posterior for the purpose of raising near-hit rate. Every
+other component is held to a do-no-harm bar (D-027) and ships the identity rather than an
+unvalidated estimate (D-025).
+
+**Why.** With true axes the *stock* correlation matcher scores 0.990 (D-025 table), so no amount of
+work downstream can exceed that — depth there is provably wasted. The remaining headroom is
+0.890 → 0.990 and it is entirely `gamma_tip` (D-029).
+
+The caveat is the important half, and it is measured: in a serial pipeline a bad component does not
+dilute a good one, it **destroys** it. A perfect gate fit plus a bad bias estimate scores 0.640,
+*worse* than a perfect gate fit plus nothing (0.890). So the rule is not "be average elsewhere" —
+average is safe — it is **never ship a component that performs worse than its own absence**, which
+is exactly what an unvalidated estimate on a blind proxy looks like from the inside.
+
+Secondary support: prior editions of this hackathon were won by focused single-idea entries that
+reported their own failure modes, not by broad ones.
+
+**Consequence for the team.** B's features and C's posterior are no longer on the critical path for
+score; their value is task 1, calibrated sigma, and the submission mechanics. This reallocates other
+people's remaining two days and must be communicated, not just logged.
+
+**If wrong.** If `gamma_tip` proves unreachable, we finish at ~0.89 on the hard tier with spare
+capacity that should then go to the task-3 argument, where the panel prizes are decided.
+
+---
+## D-031 — Profile over `gamma_tip`; do not estimate it
+*2026-12-15 · Samuel · active*
+
+Supersedes D-025 and D-029.
+
+**Context.** D-025 gated the bias axis off because the fitted `gamma_tip` destroyed the result;
+D-029 then set an accuracy bar (sigma <= 0.4) for turning it back on, which the fit missed by 3x
+with 33 % of items in the actively destructive zone. Both treated this as an estimation problem.
+
+**Decision.** Stop estimating `gamma_tip`. `match_profiled()` scans an 11-point grid over
+[−2.5, 2.5] meV per unit filling, re-rendering the bias axis and scoring all 86 templates at each
+value, and keeps each template's best score — a profile likelihood over the nuisance.
+
+**Why.** Paired, n = 100 hard/miscalibrated, identical items, against the gate-only champion:
+
+| arm | near | paired Δ |
+|---|---|---|
+| fit, gate only (champion) | 0.890 | — |
+| **fit + profiled `gamma_tip`** | **0.990** | **+0.100 ± 0.065** |
+| fit + marginalised (mean over grid) | 0.920 | +0.030 ± 0.044 |
+| oracle, true axes, all five | 0.990 | +0.100 ± 0.065 |
+
+Profiling reaches the oracle ceiling exactly. The whole +0.12 of bias-axis headroom is recovered
+without identifying `gamma_tip` at all, because the templates constrain the energy axis far better
+than the symmetry residual does — the same move that fixed `dv_per_nu` in D-021. Maximising beats
+averaging (0.990 vs 0.920) because the correlation statistic is not a proper likelihood, so
+averaging dilutes the peak.
+
+**Provenance.** This is `docs/prior_art.md` item 3, which we had drifted from: *"marginalise over
+`AxisFit` with its sigma rather than correcting by a point estimate"*. The RIXS work conditions on
+the instrumental nuisance and integrates it out precisely to stop it absorbing model error, and our
+`gamma_tip` failure was that warning playing out. Recording plainly: the point-estimate architecture
+was the wrong default for a weakly-identified parameter, and the measured evidence that the *gate*
+point estimate works (0.890 vs oracle 0.870) does not generalise to parameters the objective cannot
+see.
+
+**If wrong.** The grid could miss values outside ±2.5, or 11 points could be too coarse — both
+checkable by widening and refining and re-running the same paired study. Cost is 11 matcher passes
+per item, still milliseconds.
+
+---
+## D-032 — Select between nominal and fitted axes by best correlation
+*2026-12-15 · Samuel · superseded by D-035*
+
+**Context.** The fitted axis correction regressed `noisy-tip` 1.00 → 0.88 (lab log entry 12) — a
+profile with no axis distortion, where the nominal calibration is the truth and the fit invents a
+correction.
+
+**Decision.** `match_best()` matches under both the nominal and the fitted axes and keeps whichever
+scores higher on best-template correlation.
+
+**Why.** Model selection on the statistic the matcher already optimises, so it needs no new
+threshold. Decide-grade screen, n = 396 across all 12 (level, profile) cells, seed 9001: weighted
+near-hit **0.862 → 0.994**, paired diff +0.101 ± 0.032, against a published baseline of 0.842.
+
+**If wrong.** It is still blocked: (easy, `noisy-tip`) is −2 items, exactly D-027's blocking
+threshold: the fitted arm still wins marginally on 58 % of easy noisy-tip items and is still wrong
+there. Next step is a *margin* rather than a tie-break, with the margin calibrated on self-minted
+items. Not promotable until that cell is non-negative.
+
+---
+
+## D-033 — Select fitted axes only when they win by a calibrated margin
+*2026-12-15 · Samuel · superseded by D-035*
+
+Refines D-032.
+
+**Context.** D-032's bare tie-break let the fitted arm win marginally, and wrongly, on undistorted
+maps: (easy, noisy-tip) was −2 items, D-027's blocking threshold.
+
+**Decision.** `match_best` takes the fitted arm only if `s_fit > s_nom + 0.0225` (`SELECT_MARGIN`).
+δ is the midpoint of the plateau 0.000..0.045 on a self-minted 300-item bank (seed 7701), chosen by
+a rule written before the run (lab log entry 15).
+
+**Why.** The fitted arm searches more freedom (per-template lever arm, 11-point gamma_tip profile),
+so its best correlation is biased upward even when nominal is the truth. The margin is the
+complexity penalty. Confirmed paired at n = 396 on the screen bank 9001 (0.994 → 1.000, worst cell
+−2 → +0) and on fresh bank 9501 (0.995 → 1.000, worst cell −1 → +0); lab log entry 16.
+
+**If wrong.** On harder real maps a true correction smaller than δ would be refused. On synthetic
+data the distorted profiles sit at margins of +0.07 to +0.42, far above δ, and the sweep only starts
+losing items above 0.045. δ is in matcher-correlation units and does not transfer to real data as a
+number.
+
+---
+
+## D-034 — The D-018 tolerance-box rule is built, and ships at T = 0
+*2026-12-15 · Samuel · superseded by D-035*
+
+**Context.** D-018 says predict the lattice cell with the most posterior mass inside the tolerance
+box. `inference.predict` was a stub, so no submission could be produced.
+
+**Decision.** `inference.predict` = cached axis fit → `match_best` → softmax of template scores at
+temperature T → `box_argmax` over all 126 lattice cells, including the ~40 with no computed cascade.
+`TEMPERATURE = 0.0`: a point mass on the best template, which by the tie-break returns exactly the
+matcher's argmax cell.
+
+**Why.** D-030: ship the identity until an estimate is validated. The pre-set calibration on bank
+7701 picked T = 0.002 (+2 items), but both confirm banks show 0 at T = 0.002-0.01 and harm from
+0.02. A gain seen on one bank only is not a validated gain (lab log entry 16). The machinery is
+unit-tested (`tests/test_inference.py`, including D-018's worked example), so turning it on is a
+one-constant change once evidence exists.
+
+**If wrong.** We forgo up to ~2 items per 300 on hard maps where the template posterior is broad,
+which is where the test set's real difficulty may exceed our banks'. Re-test on a harder or
+real-like bank once one exists.
+
+---
+
+## D-035 — Task 2 is submitted with C's pipeline; A's Task 2 rules are retired, A's axis work moves to real data
+*2026-12-16 · Samuel · active*
+
+Supersedes D-015, D-030, D-032, D-033, D-034.
+
+**Context.** Two independent Task 2 pipelines exist: A's (axis fit → `match_best` with the D-033
+margin → D-018 box rule at T = 0, now `ch_team.a_inference`) and C's (`ch_team.inference`, a
+5-axis-marginalised template posterior with σ). Paired on 396 fresh items (seed 9801, lab log
+entry 17), both score weighted near-hit 1.000; C is exact on 17 more items; seeding C with A's
+axes changes 0 items and true axes 1. On the real test set the two agree on 238/240 near
+(227/240 exact; C's cross-check, c/inference), the 2 differences being a warm-broad blind spot
+of A's v1.
+
+**Decision.** The team's Task 2 submission is C's pipeline (`scripts/make_submission.py` →
+`submissions/submission.csv`, with σ). A's Task 2 decision rules (D-032 selection, D-033 margin,
+D-034 T = 0 box rule) and A's Task 2 strategy (D-015 "the entry is the axis fit", D-030
+"specialise on the axis fit") no longer govern the submission. A's pipeline stays reproducible
+as a cross-check (`scripts/make_submission_a.py` → `submissions/archive/a_test_v1_margin.csv`).
+D-031 (profile over `gamma_tip`) stays active as a property of A's matcher. A's depth moves to
+real data: data-derived gate calibration and tip gating (`realaxes.py`), and the per-sample
+Task 3 table (lab log entries 18–41).
+
+**Why.** Equal on the scored metric, C better on exact hits, C supplies σ (the page asks for
+uncertainties), and A's axes add nothing to C (entry 17). D-030's principle — depth in one
+place, do-no-harm elsewhere — carries over to Task 3, where the data-derived calibration is
+independent of C's matching: it recovers a 1.21° off-grid sample (1.191 ± 0.025°) that spectral
+matching returns as 1.02 (entries 31, 33).
+
+**If wrong.** If C's pipeline fails on the test set in a way A's does not (the 2 disagreeing
+items, or a warm-broad regime harder than our banks), the archived A CSV is the fallback and is
+rebuilt byte for byte by `make_submission_a.py`. The 238/240 figure is C's measurement and has
+not been re-run on our side.
+
+---
+
+## D-036 — QMC bias from cascade_plot_2 only; solver only for task-3 checks; hu2025 refused
 *2026-12-15 · D · active*
 
 **Context.** `qmc_bias()` needed a reference, D had to decide on overnight `tbg-ipt` runs, and the
@@ -418,12 +810,12 @@ hid structure at 1.05°, the window numbers move by at most one IPT grid step (0
 unusable and the T = 6 K run is not launched. If temperature turns out to matter, every task-3 fit
 against the 11.6 K grid carries an unmodelled temperature bias on top of the IPT one. Skipping
 1.12–1.14° means oh2021 stays outside the grid and its θ can only come out at the 1.10° edge. *(The θ ≤ 1.10° cap
-in (1) is amended by D-025.)* If hu2025
+in (1) is amended by D-040.)* If hu2025
 were usable via its compressibility sawtooth, task 3 loses one sample.
 
 ---
 
-## D-022 — Real-data fits: panel_meta contract, validated panels, free + pinned axes, no real-data sigmas
+## D-037 — Real-data fits: panel_meta contract, validated panels, free + pinned axes, no real-data sigmas
 *2026-12-15 · D · active*
 
 **Context.** C's `origin/c/inference` (`d6e6046`) shipped `infer(pe, axes, bias_mask, dv_rel_tol,
@@ -455,7 +847,7 @@ the authors' angle. Both solver parameter files match the shipped grid files (ma
 Live check (C's `infer` plugged into our `fit_experiment`, 5 panels, 10 fits): no crashes, no missing
 keys, 0 twist-angle leaks. Pinned fits: wong low_res (1.06, 4, 0.7), wong high_res (1.00, 4, 0.8),
 oh2021 (1.08, 8, 0.7), choi (1.06, 9, 0.7), zhang (1.00, 4, 0.7). Wong vs Oh is **inconsistent**
-(Δε = −4 for both Wong panels), which matches D-021's "ε refused: biased".
+(Δε = −4 for both Wong panels), which matches D-036's "ε refused: biased".
 
 **If wrong.** If C changes where `infer` reads the calibration, (1) silently breaks again; the test
 `test_pe_forwards_stripped_panel_meta` only checks our side. If the authors' calibrations are off by
@@ -467,10 +859,10 @@ costs one night of compute and tells us nothing extra.
 
 ---
 
-## D-023 — 6 K solver runs: no evidence that 6 vs 11.6 K thermal smearing matters (symmetric phase only)
+## D-038 — 6 K solver runs: no evidence that 6 vs 11.6 K thermal smearing matters (symmetric phase only)
 *2026-12-15 · D · active*
 
-**Context.** D-021 planned one validation run and 6 K runs to test whether the 11.6 K IPT grid
+**Context.** D-036 planned one validation run and 6 K runs to test whether the 11.6 K IPT grid
 carries a temperature bias against 0.2–6 K STM data. Validation passed (39/39 points, gap 0.10,
 resets identical to the shipped file). The two 6 K sweeps (θ 1.06°, ε 6, w0/w1 0.8 and θ 1.06°,
 ε 4, w0/w1 0.7) lost 6 and 10 of 39 fillings to non-convergence, every one within 0.15 of a
@@ -492,22 +884,22 @@ tables are in `docs/worklog_d.md` section 8.
 **If wrong.** If the non-converged fillings hide a real shift of about 0.15 at the resets, the
 11.6 K grid carries a temperature bias of up to a third of the IPT–QMC gap (0.30–0.42), and fits
 that read reset positions are off by that much. Re-converging those fillings (more iterations or a
-different start, against D-021's fixed `--maxit 200`) would settle it. Ordered-phase effects at
+different start, against D-036's fixed `--maxit 200`) would settle it. Ordered-phase effects at
 0.25 K are untested by construction.
 
 ---
 
-## D-024 — Audit fixes to realdata: blind vs post-fit verdicts, per-panel pins, allowlisted panel_meta
+## D-039 — Audit fixes to realdata: blind vs post-fit verdicts, per-panel pins, allowlisted panel_meta
 *2026-12-15 · D · active*
 
 **Context.** An independent audit of `realdata.py` found seven defects: a QMC row-order bug, gap
 inflation in `by_interval()`, a wrong ε lower bound on a non-monotonic curve, a pin tolerance in
 volts that was not a pin on low-lever-arm devices, a twist-angle leak on zhang2026/fig1b, circular
-"supported" θ verdicts, and a one-boolean consistency check. Two sentences in D-022 and the
-worklog were also wrong: D-021 does not predict Wong's low ε = 4, and Oh's 1.08° is the top of the
+"supported" θ verdicts, and a one-boolean consistency check. Two sentences in D-037 and the
+worklog were also wrong: D-036 does not predict Wong's low ε = 4, and Oh's 1.08° is the top of the
 w0/w1 = 0.7 slice.
 
-**Decision.** Amends D-022 (3) and (4). (1) `PIN = dict(dv_rel_tol=0.01, vcnp_tol_nu=0.05)`.
+**Decision.** Amends D-037 (3) and (4). (1) `PIN = dict(dv_rel_tol=0.01, vcnp_tol_nu=0.05)`.
 `pin_kwargs()` converts that to volts per panel (0.05 × V/ν). (2) `build_pe` forwards only
 `PANEL_META_ALLOW` keys, asserts no "twist" anywhere in the fit input, and refuses panels without
 `bias/gate/didv`. `panel_flags()` reports field ≠ 0, < 2 ν span and bias-dependent filling.
@@ -537,10 +929,10 @@ partial panels get flagged.
 
 ---
 
-## D-025 — Off-grid 11.6 K sweeps at θ = 1.12, 1.14, 1.16° (ε 6, 8) from validated Călugăru table rows; still no 2 K
+## D-040 — Off-grid 11.6 K sweeps at θ = 1.12, 1.14, 1.16° (ε 6, 8) from validated Călugăru table rows; still no 2 K
 *2026-12-16 · D · active*
 
-**Context.** D-021 (1) capped solver runs at θ ≤ 1.10° because `cascade_hunters.params` refuses
+**Context.** D-036 (1) capped solver runs at θ ≤ 1.10° because `cascade_hunters.params` refuses
 θ > 1.10° and building inputs from the Călugăru tables ourselves looked like inventing them. Samuel's
 off-grid finding (`a/axis-fit` logs 31 and 33, team report 16 Dec; not re-computed on this branch)
 shows a sample beyond the top grid edge does **not** saturate at the edge: C's matcher lands it
@@ -550,7 +942,7 @@ shows a sample beyond the top grid edge does **not** saturate at the edge: C's m
 saturation, and the grid has to extend past 1.10°. Samuel is not splitting the runs, so D runs all
 six.
 
-**Decision.** Amends D-021 (1). (1) Build IPT_PARAMS for θ = 1.12, 1.14, 1.16° at w0/w1 = 0.8,
+**Decision.** Amends D-036 (1). (1) Build IPT_PARAMS for θ = 1.12, 1.14, 1.16° at w0/w1 = 0.8,
 ξ = 10 nm, ε = 6 and 8 with `scripts/build_offgrid_params.py`. The script reads the w0/w1 = 0.8
 single-particle row and the ξ = 10 nm interaction column directly from `tables_for_arxiv_2.pdf`
 (arXiv:2303.03429 e-print). The tables step in 0.02°, so these are table nodes
@@ -569,7 +961,7 @@ run through the exact formulas of the shipped files, and the zero-difference gat
 angles shows the extraction and formulas match what the organisers used. (3) Same settings as the
 shipped grid, `fill.py` included, so the new cascades are comparable to the 86 shipped ones and are
 not a new solver configuration. ε = 6 and 8 bracket QMC #2's ε and C's fits without spending time
-on 4 and 10. (4) D-023 found no 6 vs 11.6 K effect in the symmetric phase that the data can
+on 4 and 10. (4) D-038 found no 6 vs 11.6 K effect in the symmetric phase that the data can
 resolve. The low-T physics IPT misses is the ordered phase (QMC `cascade_plot_5`, 5.8 K), which no
 temperature setting adds to IPT. k_B · 2 K = 0.17 meV is below the solver's frequency step
 (`--dw 0.25` meV). The 6 K sweeps already lost 6–10 of 39 fillings to non-convergence, and 2 K
@@ -578,17 +970,17 @@ would lose more.
 **If wrong.** If the PDF text order changes for some angle (the pypdf quirk), the caption/index
 anchor aborts rather than mislabelling; the gate only checks 1.06° and 1.10°, so a row-shift that
 affects only higher pages would pass. The per-row length checks (15 single-particle, 25 ξ
-columns) limit that. If these off-grid cascades enter a task-2 grid by accident, they break D-021's
+columns) limit that. If these off-grid cascades enter a task-2 grid by accident, they break D-036's
 "86 shipped cascades only" rule for task 2; they are for task 3 (oh2021 bracket) only. If fill.py
 seeds a reset point onto the wrong branch, a window edge moves by one ν step (0.1); `fill.py` logs
 the spread to `alt/`. If ordered-phase physics dominates Oh at 0.25 K, an interior θ fit at
 1.12–1.14° is still a symmetric-phase fit and θ stays *provisional*.
 
 
-## D-026 — Off-grid Oh result: the 92-cascade library does not localise 1.13°; `infer_diagnostics` / `NoFitError` contract for real data
+## D-041 — Off-grid Oh result: the 92-cascade library does not localise 1.13°; `infer_diagnostics` / `NoFitError` contract for real data
 *2026-12-16 · D · active*
 
-**Context.** The six D-025 sweeps finished (`runs/offgrid_11p6K.log`, "queue finished"; one restart
+**Context.** The six D-040 sweeps finished (`runs/offgrid_11p6K.log`, "queue finished"; one restart
 after a full disk). C's `main` (merged 16 Dec) now exposes `infer_diagnostics` → (Prediction,
 AxisFit, {r_star, at_bound, kept_frac}). It raises `NoFitError` instead of returning a uniform
 fake, and it takes `CascadeMatcher(extra_cascades=...)` / `load_extra_npz`. Sam ran
@@ -597,7 +989,7 @@ th1.12_xi10_eps8 independently on another machine.
 **Decision.** (1) Pack the six sweeps with the organisers' `export_hf.export_grid` (staged symlinks
 `runs/offgrid_stage/th<θ>_xi10_eps<ε>` → `runs/offgrid_hf/theory/ipt/`). Use them only in task 3,
 through `CascadeMatcher(extra_cascades=...)` (92 cascades). Task 2 stays on the 86 shipped
-cascades (D-021). (2) Record the Oh result as: **θ provisional (boundary-capped), not localised.**
+cascades (D-036). (2) Record the Oh result as: **θ provisional (boundary-capped), not localised.**
 The pinned fit moves from th1.08_w0.7_eps8 (r* 0.319) to the new edge th1.16_xi10_eps8 (r* 0.322,
 `at_bound = θ`, max_p 0.997). The move survives a |ν| ≤ 3.5 mask. Dropping 1.16° sends the fit
 back to th1.08_w0.7_eps8, and 1.12° gets no weight. In-grid controls (Wong low_res, Choi) keep θ,
@@ -606,7 +998,14 @@ back to th1.08_w0.7_eps8, and 1.12° gets no weight. In-grid controls (Wong low_
 - max |ΔA_f| is 70.7 % of peak at ν = 1.70, and differs at 3.90 too: reset-edge bistability.
 - The other 38 points agree to 0.10 % (A_f) and 0.08 % (A_c).
 - `pinned_windows` (4 meV) are identical.
-- We accept the cascade as machine-independent, with reset points uncertain by one ν step.
+- **Pre-registered cross-machine verdict (Sam, log_c_ml entries 42-43): PARTIAL.** PASS required
+  max|ΔA_f| ≤ 1 % of peak at every common filling; 38/40 fillings agree within ≤ 0.1 %, and the
+  2 reset-edge points (ν = 1.70, 3.90) differ.
+- Sam's same-machine test (entry 43): re-running ν = 1.70 twice on his own machine, same seed and
+  parameter file (4 and 8 threads), gave solutions 84 % and 11 % of peak away from his original
+  run. The outlier is solver multistability, not machine dependence. Oh puts ~0 weight on 1.12°,
+  so a ν ≈ 1.7 ambiguity there does not affect the Oh conclusion.
+- We use the cascade in task 3 with reset points uncertain by one ν step.
 (4) The real-data contract in `realdata._run_backend`:
 - Prefer `backend.infer_diagnostics`, then `infer`, then `predict`.
 - Pack `r_star`, `at_bound` (and `kept_frac`) into `fits[mode]`.
@@ -621,15 +1020,16 @@ the shipped cascades. The one difference is C's 0.251 ν gap allowance for extra
 whichever θ is the library edge, for Δr* = +0.003 and with the neighbouring 1.12/1.14 nodes
 ignored, shows misspecification, not a measurement of 1.13°. Calling it "Oh fits 1.16°" would
 overclaim. Calling it "agrees with 1.13" would be circular. (3) The disagreeing points are the two
-where `fill.py` documents competing solutions, so the difference is physics of the solver, not
-the machine. (4) A crash on one panel used to abort `consistency_check` and every downstream
+where `fill.py` documents competing solutions, and Sam's same-machine re-runs of ν = 1.70 disagree
+with each other by as much as the two machines do, so the difference is solver multistability,
+not the machine. PARTIAL is the honest score under the pre-registered rule; it does not block use. (4) A crash on one panel used to abort `consistency_check` and every downstream
 table. A silent fallback would fake a fit. `unfit` with the reason is the honest middle, and
 `r_star` / `at_bound` are what every real-data number must be quoted beside (task3_explore §3).
 
 **If wrong.** If the 1.16° jump is real physics (Oh's θ above 1.16°), only sweeps at 1.18–1.20°
 would show it. The fit would then keep moving to the edge, which is indistinguishable from
 edge-seeking without a better model. If w0/w1 = 0.7 extras at 1.12–1.16° existed, Oh might stay on
-0.7 and the jump could shrink; we ran only 0.8 (D-025). If C renames `NoFitError` or drops
+0.7 and the jump could shrink; we ran only 0.8 (D-040). If C renames `NoFitError` or drops
 `infer_diagnostics`, `_run_backend` falls back to `infer` / `predict` and NoFitError is no longer
 caught by type; `test_nofit_error_gives_clean_unfit_status` imports C's class and fails first.
 `post_fit_check` still uses the shipped θ range (1.00–1.10°), so on the 92 library Oh's +0.03°

@@ -4,7 +4,7 @@ Owner D · branch `d/realdata-setup` · 16 Dec 2026
 
 Status: complete. Sections 1–2 are re-computed by `ch_team.realdata`. Sections 3–6 come from C's
 `infer_diagnostics` and B's `features` on `main` (merged 16 Dec), via `scripts/task3_live.py` →
-`docs/d_task3_live.json` (D-026). The C-backend table in `worklog_d.md` section 4 predates the D-024
+`docs/d_task3_live.json` (D-041). The C-backend table in `worklog_d.md` section 4 predates the D-039
 fixes (old 0.5 V pins, the zhang twist-note leak), so none of its numbers are carried over here.
 
 ## How this writeup is organised
@@ -29,7 +29,7 @@ Every parameter gets a **studio-kit-spectro verdict**:
   measurement isn't a local dI/dV map, so the pipeline doesn't apply.
 
 Verdicts are **blind**. `blind_verdicts()` never sees the authors' twist angle. That angle is
-compared only afterwards, in `post_fit_check()` (D-024).
+compared only afterwards, in `post_fit_check()` (D-039).
 
 ## 0. Reproduce
 
@@ -75,7 +75,7 @@ results:
   the windows, so a μ(ν) fit would carry an unquantified solver bias.
 - (iii) hu2025 is an indirect optical proxy: exciton reflectance dR/R0 of a WSe2 sensor, not μ.
 
-C independently chose the same four datasets to fit and the same three to leave out (D-021).
+C independently chose the same four datasets to fit and the same three to leave out (D-036).
 `fit_experiment()` returns refused datasets without calling the backend.
 
 ### 1.2 Panels: what each one covers, and how hard the axes are pinned
@@ -104,7 +104,7 @@ It is the key strained-QMC showcase (§5.1). zhang2026's
 `fig2b_dmu_dn` and `fig2c_mu` aren't dI/dV maps: `build_pe` raises and the panel is returned as
 `refused`.
 
-**Pins scale with the lever arm (D-024).** A fixed 0.5 V tolerance was 0.05 ν on Wong but 0.39 ν on
+**Pins scale with the lever arm (D-039).** A fixed 0.5 V tolerance was 0.05 ν on Wong but 0.39 ν on
 Choi and 0.22 ν on Zhang. That's looser than C's own free-axis bound (±0.211 ν), so on those
 panels the pinned fit wasn't pinned at all. The pin is now 0.05 ν, converted to volts per panel,
 with `dv_rel_tol = 0.01`.
@@ -140,7 +140,7 @@ Per dataset:
 - **wong2020:** Fig. 1 is Device A (1.06°; 0.1 % strain per Oh 2021, where it is Device B);
   Fig. 3 is Device B (1.05°, 0.2 % heterostrain).
 - **oh2021:** the reported 1.13° is outside the shipped 1.00–1.10° grid, and `params.py` refuses to
-  build solver inputs there (D-025 adds off-grid 11.6 K sweeps at 1.12/1.14/1.16°, ε 6 and 8, from
+  build solver inputs there (D-040 adds off-grid 11.6 K sweeps at 1.12/1.14/1.16°, ε 6 and 8, from
   validated Călugăru table rows, to bracket it); the sample has 0.4 % heterostrain. It's also called "Device A", but it is
   **not** Wong's Device A (§4.1). dI/dV is in arbitrary units.
 - **choi2021natphys:** measured on an AB site, while the flat-band f weight (and IPT's local
@@ -166,7 +166,7 @@ cascades by the kit's Baseline.*
 Only `theory/qmc/cascade_plot_2` matches the IPT grid's conditions: same THF model, 11.6 K, no
 strain, symmetric phase. Its interaction strengths (U = 57.95, W1 = 44.03, J = 16.38 meV) sit
 between `th1.04_xi10_eps6` and `th1.06_xi10_eps6`, so we treat it as θ ≈ 1.05°, ε = 6,
-w0/w1 = 0.8 (D-021). The other 9 QMC files differ in model, temperature, strain, phase or
+w0/w1 = 0.8 (D-036). The other 9 QMC files differ in model, temperature, strain, phase or
 observable (`NOT_COMPARABLE`).
 
 Prior work: Călugăru et al. (arXiv:2509.18256) compare IPT with QMC on μ(ν) and find them up to
@@ -262,7 +262,7 @@ consequences:
 The like-for-like A_f + A_c rendering (prototype, not shipped) puts the twins at 49th and 53rd, so
 the conclusion doesn't depend on the f-only rendering.
 
-### 2.4 Temperature: 6 K solver runs (D-023)
+### 2.4 Temperature: 6 K solver runs (D-038)
 
 The solver is pinned at `ea4a28b`, run with `--maxit 200` and `IPT_TERMS=lmf`. A validation sweep
 at 11.6 K reproduced the shipped `th1.06_xi10_eps6`: 39/39 points, max gap 0.10, resets
@@ -328,8 +328,8 @@ low-T physics at every temperature we can run.
 
 **Protocol.** `fit_experiment(name)` builds a twist-free `pe` and runs C's `infer_diagnostics` twice:
 with **free** axes, and with **pinned** axes (`pin_kwargs`, 0.05 ν). The pinned fit is primary.
-Every fit carries `r_star` (best template correlation) and `at_bound` (D-026). C's real-data sigmas
-are ignored, because they have no solver-bias term (D-022). The verdicts come from
+Every fit carries `r_star` (best template correlation) and `at_bound` (D-041). C's real-data sigmas
+are ignored, because they have no solver-bias term (D-037). The verdicts come from
 `blind_verdicts()`. The angle comparison happens only afterwards, in `post_fit_check()`. All
 numbers: `scripts/task3_live.py` → `docs/d_task3_live.json` (C @ `origin/main` 39dfa40, 86 cascades).
 
@@ -354,7 +354,7 @@ numbers: `scripts/task3_live.py` → `docs/d_task3_live.json` (C @ `origin/main`
 The (θ, ε) point is C's tolerance-box decode, so it can sit between top-1 cascades (choi: top-1 is
 th1.08_w0.7_xi10_eps10, the decode is (1.06, 9)). oh2021/fig1d comes back as status `unfit` in both modes:
 `NoFitError: no axis setting gave enough valid gate columns to score any cascade`. It is a clean
-refusal, not a crash and not a fake uniform answer (D-026).
+refusal, not a crash and not a fake uniform answer (D-041).
 
 ### 3.2 Verdicts
 
@@ -623,7 +623,7 @@ crosses the rule line.
 
 ---
 
-## 6. Stretch goal: off-grid θ = 1.12–1.16° and Oh 2021 (D-025, D-026)
+## 6. Stretch goal: off-grid θ = 1.12–1.16° and Oh 2021 (D-040, D-041)
 
 Oh's reported 1.13° lies outside the shipped grid (1.00–1.10°). We ran six 11.6 K IPT sweeps at
 θ = 1.12/1.14/1.16°, ε = 6/8 (w0/w1 0.8, ξ 10 nm, Călugăru table rows, worklog §12). We packed
@@ -658,10 +658,17 @@ and all 245 files load without error.
 | excluding ν = 1.70 and 3.90 (38 points) | max \|ΔA_f\| 0.10 % of peak, \|ΔA_c\| 0.08 %, \|Δμ\| 3.7e-3 meV |
 | `pinned_windows` (4 meV) | identical: [0.35, 0.75], [1.35, 1.75], [2.35, 2.75], [2.95, 3.85] |
 
-The two points that differ (ν = 1.70, next to the 1.75 reset, and ν = 3.90, the last point) are
-reset-edge points. There the iteration lands on one of two competing solutions (the hysteresis
-`fill.py` documents). Elsewhere the runs agree to 0.1 %. The pinned windows survive. Reset positions
-inherit a one-grid-step (±0.1 ν) solver ambiguity, not a machine dependence.
+**Pre-registered cross-machine verdict: PARTIAL** (Sam, `log_c_ml.md` entries 42-43). PASS
+required max|ΔA_f| ≤ 1 % of peak at every common filling. 38/40 fillings agree within ≤ 0.1 %; the
+2 reset-edge points (ν = 1.70, next to the 1.75 reset, and ν = 3.90, the last point) differ. There
+the iteration lands on one of competing solutions (the hysteresis `fill.py` documents).
+
+**Same-machine multistability test** (Sam, entry 43). Re-running ν = 1.70 twice on Sam's own
+machine, with the same seed and parameter file (4 and 8 threads), gave solutions 84 % and 11 % of
+peak away from his original run. The ν = 1.70 outlier is therefore solver multistability, not
+machine dependence. The pinned windows survive, and reset positions inherit a one-grid-step
+(±0.1 ν) solver ambiguity. Oh puts ~0 weight on 1.12° (below), so any ν ≈ 1.7 ambiguity in that
+cascade does not affect the Oh conclusion.
 
 **86 vs 92 cascades** (pinned = 0.05 ν pins; `docs/d_task3_live.json` → `offgrid`):
 
@@ -707,7 +714,13 @@ to 1.16° is not driven by a better match: the best r* on 92 cascades is no high
 - The 86 → 92 comparison therefore changes θ **and** w0/w1 together: th1.08_w0.7_eps8 → th1.16_xi10_eps8.
   It is not a θ-only move. The +0.08° shift cannot be read as "θ prefers 1.16° at fixed w0/w1". On
   the 0.8 slice alone the shipped grid stops at 1.10°, so a θ-only comparison would need w0/w1 = 0.7
-  sweeps at 1.12–1.16°, which we did not run (D-025, D-026 *If wrong*).
+  sweeps at 1.12–1.16°, which we did not run (D-040, D-041 *If wrong*).
+
+**Summary.** Spectral matching does not localise Oh A: extending the grid moves the best match to
+the new edge (1.16°), and removing that edge sends it back to 1.08°. 1.13° is neither confirmed
+nor ruled out by matching; independent θ has to come from gate calibration (e.g. Sam's same-device
+lever-arm route gave 1.191 ± 0.025° on Wong's 1.21° map where matching returned 1.02°;
+`log_c_ml.md`, real-sample table).
 
 **Verdict for Oh θ: provisional (boundary-capped), unchanged.**
 - The 92-fit θ = 1.16° differs from the authors' 1.13° by +0.03°, outside the 0.02° box.
@@ -727,7 +740,7 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
 
 - **Overconfident posteriors.** max_p 0.68–1.00 at r* 0.14–0.43, and 0.24 of Wong's mass moves to
   cascades that don't change its answer. The posterior temperature is a synthetic-data calibration.
-  We ignore C's sigmas (D-022) and never quote max_p as a probability.
+  We ignore C's sigmas (D-037) and never quote max_p as a probability.
 - **Edge-seeking, not localisation.** Every real fit has a parameter at a library bound. Extending
   the library moves Oh to the new edge (1.16°) for Δr* = +0.003. Fits pile into the w0/w1 0.7 / ε
   edge corner. This reads as model misspecification (no strain, no ordered phase, 11.6 K, IPT
@@ -738,8 +751,9 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
 - **No power where J2 needs it.** The intra-device floor (0.06°) equals the cross-device effect
   (0.07°), and the cross-device verdict flips when the grid is extended. J2 is refused as imprecise.
 - **Solver and pipeline limits we hit.**
-  - Reset-edge points are bistable: the cross-machine diff is 70 % of peak at ν = 1.70, and ν = 1.70
-    stays unconverged on two sweeps.
+  - Reset-edge points are multistable: the cross-machine diff is 70 % of peak at ν = 1.70 (verdict
+    PARTIAL), Sam's same-machine re-runs differ by 84 % and 11 %, and ν = 1.70 stays unconverged on
+    two of our sweeps.
   - One queue died on a full disk and was resumed with a guard.
   - oh2021/fig1d raises NoFitError, now caught as `unfit`.
   - Zhang's phonon gap dominates its fit.
@@ -752,7 +766,7 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
 - THF model and DMFT: G. Rai, L. Crippa et al., Phys. Rev. X 14, 031045 (2024). CT-QMC reference
   spectra (`theory/qmc/`) as provided by L. Crippa.
 - QMC `cascade_plot_1` (8-band model, Madrid group): A. Datta et al., Nat. Commun. 14, 5036 (2023).
-- THF parameters: D. Călugăru et al., arXiv:2303.03429 (tables used for the grid and D-025).
+- THF parameters: D. Călugăru et al., arXiv:2303.03429 (tables used for the grid and D-040).
 - IPT vs QMC μ(ν): D. Călugăru et al., arXiv:2509.18256.
 
 **Experimental data (CC BY 4.0)**
