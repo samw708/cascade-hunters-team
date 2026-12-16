@@ -197,7 +197,7 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
   - `r_ref = R_STAR_REF = 0.981` is the median r* on 120 fresh synthetic hard items
     (`make_synth_split(n_per_cell=30, seed=4545, levels=("hard",))`). The other percentiles were p10 0.954,
     p90 0.995 and min 0.932.
-  - r_ref was measured before any real-data run (script `/tmp/c_honest/r0.py`).
+  - r_ref was measured before any real-data run (`scripts/c_tempering_study.py r0`).
 - **When it switches on.** Only if `"panel_meta" in pe`. Test and dev items carry no `panel_meta`, and the real
   experiments do, so the two are cleanly separable.
 - **Checks.**
@@ -225,7 +225,7 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 ### Off-grid synthetic, Samuel's protocol
 
 - Library filtered via `ci.theory_index`. 48 items per arm; seeds 9901 (top) and 9951 (bottom).
-- Script `/tmp/c_honest/offgrid.py`.
+- Script `scripts/c_tempering_study.py offgrid`.
 
 | arm | temper | θ 2σ cover | med σθ | med max_p | med β_eff | ε cover |
 |---|---|---|---|---|---|---|
@@ -264,7 +264,15 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 ### 2026-12-16 — infer_diagnostics gains at_bound (after Gemini's second review)
 
 - `diag["at_bound"]`: theta/eps/w0w1 whose point estimate sits on the library grid edge (θ 1.00/1.10, ε 4/10, w0/w1 0.7/0.9), plus fitted axes within 1% of their active search range of a bound (same threshold as a_sample_table.py's hand-coded 2.45/2.5 and 0.98·tol). Bounds come from `_nominal_axis_config`, so free/pinned tolerances are respected.
-- Real panels (script /tmp/c_honest/diag_real.py, not committed): wong fig1c_low_res free θ 1.08 r* 0.239 [eps, w0w1, dv_per_nu]; pinned θ 1.06 r* 0.197 [eps, w0w1, gamma_tip]; oh fig1c free θ 1.08 r* 0.366 [w0w1, gamma_tip]; pinned θ 1.08 r* 0.316 [w0w1, gamma_tip].
+- Real panels (`scripts/c_tempering_study.py diag`): wong fig1c_low_res free θ 1.08 r* 0.239 [eps, w0w1, dv_per_nu]; pinned θ 1.06 r* 0.197 [eps, w0w1, gamma_tip]; oh fig1c free θ 1.08 r* 0.366 [w0w1, gamma_tip]; pinned θ 1.08 r* 0.316 [w0w1, gamma_tip].
 - Caveat: oh fig1c (authors' θ 1.13, off-grid) answers 1.08, so θ is NOT flagged at_bound. A grid-edge θ flag does not detect off-grid samples; r* does (0.32 vs ≥0.85 synthetic).
 - Verified Gemini's (e): θ library span is 1.00–1.10 in 0.02 steps (6 values).
 - pytest 19 passed (new test_infer_diagnostics_contract: interior θ 1.04 not flagged, θ 1.10 flagged, r* > 0.9 on clean synthetic).
+
+### 2026-12-16 — item-7 scripts committed (scripts/c_tempering_study.py)
+
+- The four throwaway scripts behind today's item-7 entries are now one committed script, `scripts/c_tempering_study.py` with subcommands `r0 | offgrid | real | notest | diag`. Script paths in the entries above were updated in place to point at it (the only edit to earlier entries; numbers untouched).
+- Tempering no longer exists in the library, so the script defines `tempered_beta` and `R_STAR_REF = 0.981` itself and decodes via `_prediction_from_terms(best_alpha, terms, beta=beta_eff)`.
+- Rerun against c/inference @ 2f9d2a4 (`PYTHONPATH=<c/inference>/src`): every number in the entries above reproduced exactly (r0 median 0.9813, p10 0.954, p90 0.995, min 0.932; real-panel table; off-grid table; 0/240 test items with empty terms; oh2021/fig1d raises NoFitError free and pinned).
+- New from the rerun: choi2021natphys/fig4a diag: free θ 1.06, r* 0.426, at_bound [w0w1]; pinned θ 1.06, r* 0.437, at_bound [w0w1, gamma_tip]. wong2020/ext4b is still not in the HF cache.
+- c/ml-posterior is a read-only cross-check / audit branch. It is not meant to be merged into main; the submission comes from c/inference.
