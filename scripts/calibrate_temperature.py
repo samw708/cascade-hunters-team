@@ -3,7 +3,7 @@
     PYTHONPATH=scripts python scripts/calibrate_temperature.py --per-cell 25 --seed 7701 \
         --fit-source 22971a3da4da
 
-`inference.predict` turns template correlations into a posterior by softmax at temperature T, then
+`a_inference.predict` turns template correlations into a posterior by softmax at temperature T, then
 predicts the lattice cell holding the most posterior mass inside the tolerance box (D-018). T = 0 is
 the matcher's argmax, which is the shipped default (D-030). This sweeps T on a self-minted bank.
 
@@ -21,7 +21,7 @@ import numpy as np
 from cascade_hunters.baseline import Baseline
 
 from ch_team import simulate, cache
-from ch_team.inference import posterior, box_argmax
+from ch_team.a_inference import posterior, box_argmax
 from ch_team.nuisance import match_best
 
 LEVELS = ("easy", "medium", "hard")

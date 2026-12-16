@@ -1,5 +1,5 @@
 """Decision rule (D-018): tolerance-box argmax over the 126-cell lattice."""
-from ch_team.inference import lattice, posterior, box_argmax
+from ch_team.a_inference import lattice, posterior, box_argmax
 
 
 def _names_by(theta=None, w=None):

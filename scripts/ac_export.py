@@ -12,7 +12,7 @@ import numpy as np
 from cascade_hunters.baseline import Baseline
 
 from ch_team import simulate, cache
-from ch_team.inference import posterior, box_argmax
+from ch_team.a_inference import posterior, box_argmax
 from ch_team.nuisance import match_best
 
 LEVELS = ("easy", "medium", "hard")

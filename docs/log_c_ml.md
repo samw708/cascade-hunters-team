@@ -1293,3 +1293,35 @@ organisers note θ = 1.10 with w0/w1 = 0.7 is unstable).
 **Failure modes.** (1) One grid point checked; the mapping should be re-verified on two or three
 more before use. (2) pypdf text extraction places each single-particle table before its θ heading;
 reading the wrong block gives the neighbouring angle.
+
+## 2026-12-16 — 35. A's submission path moved out of C's file; a/axis-fit now merges after c/inference with no conflict
+
+**Decided.** Move A's additions to `src/ch_team/inference.py` (`lattice`, `posterior`,
+`box_argmax`, `predict`, from 4383936 under D-030/D-034) unchanged into a new A-owned module
+`src/ch_team/a_inference.py`; restore `inference.py` byte-for-byte to the merge base 9d51641
+(its header: "OWNER: C. Nobody else edits this file"); rename A's `tests/test_inference.py` to
+`tests/test_a_inference.py`. `make_submission.py` gets `--pipeline c|a` (default c = C's
+`ch_team.inference.predict`, a stub on this branch until c/inference is merged). D-030 assumed C's
+role was unassigned; it is not (HANDOFF §12), so the code now matches ownership. No new decision ID
+is added, to keep the decision numbering C proposed for the merges (D-021..D-034 on a/axis-fit
+unchanged).
+
+**Command.** `git checkout 9d51641 -- src/ch_team/inference.py`; `git mv tests/test_inference.py
+tests/test_a_inference.py`; imports in `scripts/ac_export.py` and `scripts/calibrate_temperature.py`
+switched to `ch_team.a_inference`; `pytest -q tests`; `python scripts/make_submission.py --split
+test --pipeline a --out submissions/scratch_test_a_inference.csv` then `cmp` against
+`submissions/test_v1_margin.csv`; `git merge-tree --write-tree --name-only origin/c/inference
+a/axis-fit` before and after.
+
+**Metrics.** Tests 25 passed. Rebuilt test CSV (240 rows): **byte-identical** to
+`test_v1_margin.csv`. `inference.py` diff against 9d51641: empty. Simulated merge onto
+origin/c/inference (d6e6046): before, 2 conflicts (`src/ch_team/inference.py` content,
+`tests/test_inference.py` add/add); after: see the commit that records this entry's merge check.
+
+**Reading.** A's pipeline stays reproducible under its own name; C's file is C's again; whoever
+merges a/axis-fit after c/inference takes C's `inference.py` and tests without hand-resolving.
+
+**Failure modes.** (1) On this branch `make_submission.py` without `--pipeline a` now reaches C's
+stub and raises NotImplementedError until c/inference is merged; that is intended. (2) Any
+teammate code importing `posterior`/`box_argmax` from `ch_team.inference` on a/axis-fit must switch
+to `ch_team.a_inference` (none found in this tree).
