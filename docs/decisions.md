@@ -1034,3 +1034,35 @@ edge-seeking without a better model. If w0/w1 = 0.7 extras at 1.12–1.16° exis
 caught by type; `test_nofit_error_gives_clean_unfit_status` imports C's class and fails first.
 `post_fit_check` still uses the shipped θ range (1.00–1.10°), so on the 92 library Oh's +0.03°
 reads `reported_outside_grid`, not `disagrees`.
+
+## D-042 — J1 feature attribution: mask B's boxes against same-energy contiguous controls; report the result as a null
+*2026-12-16 · Mike · active*
+
+**Context.** J1 asks which features drive the fit. C's matcher scores whole maps by correlation, so
+attribution means hiding pixels and watching r* and the top-1 cascade. Hiding pixels moves r* on its
+own, so every feature mask needs a same-size control. B's pinned windows cover 18–63 % of the ν
+columns (Oh 51 % / 63 % by cleaning, Choi 56 %), so a box shifted in ν almost always lands on another
+window. A box shifted in energy lands where theory and data agree better, so it tests "low E vs high
+E", not "windows vs not". Scattered-pixel controls were tried first and dropped: neighbouring pixels
+are correlated, and the scattered draws made the Oh window effect look significant (control spread
+±0.004 vs ±0.033 with contiguous blocks).
+
+**Decision.** `scripts/c_b_box_ablation.py` → `docs/c_b_box_ablation.csv`, with B's raw-unit boxes
+(`docs/b_ablation_boxes.csv`, B-21/B-22) converted to canonical-grid masks by C's forward map. Axes
+are fixed at C's ±40 mV pinned fits. Each feature class (union of its boxes per panel) is compared
+against 5 seeded controls of the same pixel count, built from contiguous whole-column segments in
+the same canonical E rows, outside all B boxes. `pool_ratio` = pool / hidden is reported, and rows
+with ratio < 2 are read as a range, not an error bar. Windows are the primary feature; resets and
+far branches are exploratory; energy-shifted controls are a side note only. Result: hiding windows
+never flips the top-1 (0/6) and the effect is inconsistent against the controls; resets / far
+branches flip the top-1 in 2/12 runs, both on Wong high-res, where a random same-size block also
+flips it (1/5). Task 3 states: no single detected feature class drives the fit; the outer-energy
+band does (`docs/c_j1_ablation.csv`: fitting only |E| ≤ 10 mV flips the top-1 on 5/5 panels).
+
+**Why.** A control at the same energies and the same pixel count is the only comparison that
+isolates "this feature" from "this many low-energy pixels". A clearly controlled null answers J1
+more honestly than a positive read off an unfair control.
+
+**If wrong.** If a better control (e.g. matched shape at the same E) shows windows consistently
+above it on most panels, J1 changes to "windows carry information beyond their pixel count". Rerun
+`scripts/c_b_box_ablation.py` with the new sampler and update §5.1 of `docs/task3_explore.md`.
