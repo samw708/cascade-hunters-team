@@ -275,8 +275,23 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - **`wong2020/fig3a` (the authors' strained AB-site map) exception:** Strained QMC maintains large `Δr*` across every band (`refit` `+0.1564` at `|E| <= 10`, `+0.1785` at `|E| > 10`, `+0.1204` at `|E| > 22`) AND **outperforms the entire 86-cascade unstrained IPT library** (`r_strained = 0.6360` full, `0.6442` `common_40mV`, `0.7023` `|E| > 10` vs. best IPT `0.5100 / 0.5456 / 0.5623`).
   - **`zhang2026/fig1b` (`~1.00°` planar junction):** Both `θ=1.05` QMC templates anti-correlate (`-0.257..-0.434`) whenever `|E| > 10 meV` is included, turning positive only inside `|E| <= 10 meV` (`+0.0756` unstrained, `+0.2458` strained on `refit_qmc_axes`).
 
+---
 
+## 2026-12-16 — Entry 8: B-Box Feature Ablation (`window` Primary; `reset`/`far_branch` Exploratory)
 
-
+- **Command:** `git show e9e46ba:docs/b_ablation_boxes.csv > /tmp/b_ablation_boxes_e9e46ba.csv && ./.venv/bin/python scripts/c_b_box_ablation.py --boxes /tmp/b_ablation_boxes_e9e46ba.csv --matches docs/c_real_matches_40mV.csv --out docs/c_b_box_ablation.csv` (`204` rows, `seed=7200`, `0` `NoFitError`s).
+- **Method:** Maps the union of Joel's raw `(gate_V, bias_mV)` boxes (`b/features @ e9e46ba`, `77` boxes) onto `canonical_grid()` through C's `±40 mV` pinned `AxisFit` (applying `de0` and `gamma_tip`), runs `fixed_axes` ablations across the `5` STM panels (`oh2021/fig1c` under both `prepare_real` and `prepare_curvature`), and compares against `5` contiguous whole-column-segment same-`E` controls drawn from a random start column using one unified outside-all-B exclusion rule (`outside_all_B_cols`, falling back to `outside_all_B_pix_fallback` when strict non-B columns `< n_feat`). Rows with `pool_ratio = pool_size / n_feat < 2` are flagged `"controls overlap, spread is not an error bar."`
+- **Primary (`window`):**
+  - `0/6` top-1 flips; `hide_window` `Δr*` vs. contiguous same-`E` control `Δr*` is inconsistent across panels and reverses with cleaning on `oh2021/fig1c`:
+    - `wong2020/fig1c_low_res` (`prepare_real`): `-0.0099` vs. `-0.0007 ± 0.0204` (`pool_ratio=1.82`)
+    - `wong2020/fig1c_high_res` (`prepare_real`): `+0.0184` vs. `+0.0064 ± 0.0074` (`pool_ratio=1.77`)
+    - `wong2020/fig3a` (`prepare_real`): `+0.0216` vs. `-0.0018 ± 0.0061` (`pool_ratio=1.52`)
+    - `oh2021/fig1c` (`prepare_real`): `+0.0435` vs. `+0.0155 ± 0.0327` (`[-0.0245..+0.0598]`, `pool_ratio=1.55`)
+    - `oh2021/fig1c` (`prepare_curvature`): `+0.0309` vs. `+0.0472 ± 0.0048` (`pool_ratio=1.04`)
+    - `choi2021natphys/fig4a` (`prepare_real`): `+0.0050` vs. `+0.0206 ± 0.0123` (`pool_ratio=1.29`)
+  - All `6/6` window rows have `pool_ratio < 2` (`1.04–1.82`), so controls overlap and their spread is not an error bar.
+- **Exploratory (`reset`, `far_branch`):** `2/12` top-1 flips, both on `wong2020/fig1c_high_res` (the smallest, hole-side-only panel). On Wong high-res a same-size random block also flips the top-1 (`1/5` reset controls), so the 2 flips there reflect a fragile map, not feature importance. Full per-panel numbers are recorded in `docs/c_b_box_ablation.csv`.
+- **Side note (`control_2d_E_shift`):** Mean `Δr*` stays between `-0.0136` and `+0.0043` on windows, reflecting only that low-`E` pixels are matched worse than high-`E`.
+- **Verdict & checks:** No feature class consistently drives the fit. `./.venv/bin/python -m pytest -q` (`24 passed`), `./.venv/bin/python scripts/decisions_gate.py` (`ok (20 entries)`).
 
 
