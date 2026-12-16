@@ -764,3 +764,273 @@ rebuilt byte for byte by `make_submission_a.py`. The 238/240 figure is C's measu
 not been re-run on our side.
 
 ---
+
+## D-036 — QMC bias from cascade_plot_2 only; solver only for task-3 checks; hu2025 refused
+*2026-12-15 · D · active*
+
+**Context.** `qmc_bias()` needed a reference, D had to decide on overnight `tbg-ipt` runs, and the
+task-3 dataset list mixed STM maps with other observables.
+
+**Decision.** (1) No interior grid-filling with `tbg-ipt`: task 2 uses the 86 shipped cascades.
+Solver time goes only to task-3 mechanism checks, always with `--maxit 200` and `IPT_TERMS=lmf`
+(the shipped grid's mean field): first one validation run on a shipped point (θ = 1.06°, ε = 6,
+w0/w1 = 0.8, 11.6 K) that must reproduce the shipped `.npz`; then the same point at T = 6 K. θ =
+1.12–1.14° is **not** run: `cascade_hunters.params` refuses θ > 1.10° and extrapolating the
+Călugăru tables ourselves would be inventing inputs. (2) Of the 10 CT-QMC files in `theory/qmc/`, only
+`cascade_plot_2` (THF, no strain, 11.6 K, symmetric phase) is compared with IPT; the other 9 are
+listed in `realdata.NOT_COMPARABLE` with the reason. Its IPT twins are `th1.04_xi10_eps6` and
+`th1.06_xi10_eps6`. (3) `hu2025` joins `xiao2026` and `yu2022` as refused (different observable).
+Fitted: `wong2020`, `oh2021`, `choi2021natphys`, `zhang2026` (flagged as spatially averaged). Owner C
+independently uses the same four and leaves out the same three. (4) Wong 2020 Fig. 1 and Oh 2021 are
+both labelled "Device A", but their metadata differ: 1.06° vs 1.13°, 9.48 vs 12.12 V/ν, ~6 K vs
+0.25 K, no strain stated vs 0.4 % heterostrain (`realdata.DEVICE_A`). The consistency check is run,
+and an "inconsistent" result is reported as a finding, not treated as a bug.
+
+**Why.** (1) The grid gaps are odd ε at w0/w1 0.7/0.9, already covered by the |Δε| ≤ 1 tolerance
+and by D-018. A run at θ = 1.05° (QMC #2's exact point) is unnecessary: the 1.04° and 1.06°
+neighbours give identical pinned windows for ν in (0,3) and differ by one grid step (0.1) in (3,4).
+The real data are 0.2–6 K against an 11.6 K grid, so a 6 K run at a shipped point is the cheapest
+direct test of whether temperature changes the windows the fit reads. `--maxit 200`: the kit's
+loader skips any point saved with `converged=False`, so an under-iterated run silently loses
+fillings. (2) QMC #2's U, W1 and J (57.95, 44.03, 16.38 meV) sit between those two grid points
+(57.75/43.09/16.16 and 58.16/44.97/16.61). The other sets differ in model, strain, phase or
+temperature, which IPT cannot represent. (3) `hu2025` is reflectance of a WSe2 sensor vs photon
+energy; its own meta says "This is NOT dI/dV".
+
+Result at the 4 meV pinning rule of `tbg-ipt/checks/lorenzo_compare.py`, total A = A_f + A_c: IPT
+windows are 0.30–0.42 narrower in ν and resets 0.10–0.11 earlier than QMC, while QMC's own ±ν sides
+agree within 0.03. No ε in 4–10 reproduces QMC's width (IPT max 0.48 vs QMC 0.76) and IPT resets move
+0.001 per unit ε, so the bias is **censored**: ε read off real data through IPT is refused as
+*biased*. Same sign and size at 3 and 5 meV. This is a single-point calibration at (1.05°, ε = 6).
+
+**If wrong.** If the bias were smaller at other θ/ε, refusing ε for every real sample discards a
+usable estimate; re-check if a second like-for-like QMC point appears. If the 1.04°/1.06° bracket
+hid structure at 1.05°, the window numbers move by at most one IPT grid step (0.1 in ν), far below the
+0.30–0.42 gap. If the validation run does not reproduce the shipped cascade, every solver result is
+unusable and the T = 6 K run is not launched. If temperature turns out to matter, every task-3 fit
+against the 11.6 K grid carries an unmodelled temperature bias on top of the IPT one. Skipping
+1.12–1.14° means oh2021 stays outside the grid and its θ can only come out at the 1.10° edge. *(The θ ≤ 1.10° cap
+in (1) is amended by D-040.)* If hu2025
+were usable via its compressibility sawtooth, task 3 loses one sample.
+
+---
+
+## D-037 — Real-data fits: panel_meta contract, validated panels, free + pinned axes, no real-data sigmas
+*2026-12-15 · D · active*
+
+**Context.** C's `origin/c/inference` (`d6e6046`) shipped `infer(pe, axes, bias_mask, dv_rel_tol,
+vcnp_tol)` with real-data support. We ran it against `realdata.fit_experiment()` and found a
+contract mismatch, plus three choices that need to be made explicitly.
+
+**Decision.** (1) `realdata.build_pe` forwards the twist-stripped panel metadata as `pe["panel_meta"]`
+as well as `pe["meta"]`. (2) `fit_experiment()` defaults to the five panels C validated
+(`wong2020` fig1c_low_res / fig1c_high_res, `oh2021` fig1c, `choi2021natphys` fig4a, `zhang2026`
+fig1b). `wong2020` fig3a/fig3b and `oh2021` fig1d stay reachable via `key=`, labelled "unvalidated".
+(3) Every panel is fitted twice, with free axes and with axes pinned to the authors' gate calibration
+(`dv_rel_tol=0.01`, `vcnp_tol=0.5`). Both are reported, pinned is primary, and `axis_sensitive`
+flags panels where the two land in different tolerance boxes. (4) C's `*_sigma` values are never
+used for real-data verdicts (`sigmas_trusted=False`). (5) The optional overnight solver run moves from
+(1.06°, ε = 8, w0/w1 = 0.8, 6 K) to (1.06°, ε = 4, w0/w1 = 0.7, 6 K).
+
+**Why.** (1) C reads the calibration only from `pe["panel_meta"]`. Without it C silently assumes the
+pseudo-experiment axis (9.5 V/ν). Measured on choi2021 (true 1.29 V/ν): our old `pe` fitted 8.44 V/ν
+and θ = 1.04, ε = 7, w0/w1 = 0.8; with `panel_meta` it fits 1.25 V/ν. (2) Only those panels have
+been run through C's code; fig3 is a different device with 0.2 % strain. (3) With free axes, IPT's
+bias can stretch the lever arm instead of showing up as misfit (C: Wong's dv went to the +15 % bound).
+Pinning uses `gate_to_filling`, never `twist_angle_deg`, but Wong's calibration was read off figure
+ticks (~±0.5 V), so reporting both keeps the choice visible. (4) C states the real-data sigmas come
+from synthetic-only floors with no solver-bias term; on oh2021, 1.08 ± 0.005° is 10σ from the
+authors' 1.13°. (5) C's pinned fit of wong2020 fig1c_low_res lands at (1.06°, 4, 0.7), so a 6 K run
+there tests temperature where the real fit actually sits. The target came from a blind fit, not from
+the authors' angle. Both solver parameter files match the shipped grid files (max diff 1.4e-14).
+
+Live check (C's `infer` plugged into our `fit_experiment`, 5 panels, 10 fits): no crashes, no missing
+keys, 0 twist-angle leaks. Pinned fits: wong low_res (1.06, 4, 0.7), wong high_res (1.00, 4, 0.8),
+oh2021 (1.08, 8, 0.7), choi (1.06, 9, 0.7), zhang (1.00, 4, 0.7). Wong vs Oh is **inconsistent**
+(Δε = −4 for both Wong panels), which matches D-036's "ε refused: biased".
+
+**If wrong.** If C changes where `infer` reads the calibration, (1) silently breaks again; the test
+`test_pe_forwards_stripped_panel_meta` only checks our side. If the authors' calibrations are off by
+more than the pin tolerance, pinned fits are confidently wrong and free fits are the better primary.
+If unvalidated panels are actually fine, Task 3 loses three panels of evidence. Ignoring sigmas means
+no real-data θ can be called imprecise until C adds a calibrated bias term, so a genuinely noisy θ
+would show as "provisional", not "refused". If temperature doesn't matter at (1.06, 4, 0.7), the run
+costs one night of compute and tells us nothing extra.
+
+---
+
+## D-038 — 6 K solver runs: no evidence that 6 vs 11.6 K thermal smearing matters (symmetric phase only)
+*2026-12-15 · D · active*
+
+**Context.** D-036 planned one validation run and 6 K runs to test whether the 11.6 K IPT grid
+carries a temperature bias against 0.2–6 K STM data. Validation passed (39/39 points, gap 0.10,
+resets identical to the shipped file). The two 6 K sweeps (θ 1.06°, ε 6, w0/w1 0.8 and θ 1.06°,
+ε 4, w0/w1 0.7) lost 6 and 10 of 39 fillings to non-convergence, every one within 0.15 of a
+window edge.
+
+**Decision.** (1) The real-data writeup does not treat temperature as an explanation of the misfit
+or as a correction term. The finding is scoped to "thermal smearing between 6 K and 11.6 K in the
+symmetric phase", and it is explicitly **not** a statement about 0.25–0.4 K ordered-phase physics
+in Oh, Choi or Zhang. (2) No further 6 K runs during the hackathon. (3) Step D's comparison prints
+missing points, raw windows and reset brackets, and never skips a window missing on one side.
+
+**Why.** Only one 6 K window is as tightly bracketed as at 11.6 K (ε6, k = 0), and it moves by
+0.00. Every reset shift above 0.1 sits in a 0.3–0.4 bracket made by missing points. In a
+Baseline-style 2D correlation with wong2020 fig1c (both panels, pinned and nominal axes), 6 K minus
+11.6 K-with-the-same-holes is −0.007 to +0.028 in r, with mixed sign. That is no larger than the
+hole artefact itself (up to 0.034) and far from the best shipped match (0.19–0.21). Commands and
+tables are in `docs/worklog_d.md` section 8.
+
+**If wrong.** If the non-converged fillings hide a real shift of about 0.15 at the resets, the
+11.6 K grid carries a temperature bias of up to a third of the IPT–QMC gap (0.30–0.42), and fits
+that read reset positions are off by that much. Re-converging those fillings (more iterations or a
+different start, against D-036's fixed `--maxit 200`) would settle it. Ordered-phase effects at
+0.25 K are untested by construction.
+
+---
+
+## D-039 — Audit fixes to realdata: blind vs post-fit verdicts, per-panel pins, allowlisted panel_meta
+*2026-12-15 · D · active*
+
+**Context.** An independent audit of `realdata.py` found seven defects: a QMC row-order bug, gap
+inflation in `by_interval()`, a wrong ε lower bound on a non-monotonic curve, a pin tolerance in
+volts that was not a pin on low-lever-arm devices, a twist-angle leak on zhang2026/fig1b, circular
+"supported" θ verdicts, and a one-boolean consistency check. Two sentences in D-037 and the
+worklog were also wrong: D-036 does not predict Wong's low ε = 4, and Oh's 1.08° is the top of the
+w0/w1 = 0.7 slice.
+
+**Decision.** Amends D-037 (3) and (4). (1) `PIN = dict(dv_rel_tol=0.01, vcnp_tol_nu=0.05)`.
+`pin_kwargs()` converts that to volts per panel (0.05 × V/ν). (2) `build_pe` forwards only
+`PANEL_META_ALLOW` keys, asserts no "twist" anywhere in the fit input, and refuses panels without
+`bias/gate/didv`. `panel_flags()` reports field ≠ 0, < 2 ν span and bias-dependent filling.
+(3) `blind_verdicts()` never sees the authors' angle: ε refused/biased, θ provisional (kind
+boundary-capped / axis-sensitive / uncalibrated-sigma, never "supported"), w0/w1
+refused/uncalibrated. `post_fit_check()` alone compares with `twist_angle_deg`.
+(4) `consistency_check()` reports θ, ε and w0/w1 separately for three pairs, including the
+intra-device wong low_res vs high_res control. (5) `qmc_bias()` reports `unachievable_on_grid` and
+no lower bound when IPT's width(ε) peaks inside the grid. It adds `strain_control` (QMC #3 − #2),
+and `qmc_baseline_check()` scores QMC #2 through the kit's Baseline.
+
+**Why.** The old 0.5 V pin was 0.39 ν on Choi and 0.22 ν on Zhang, looser than C's free-axis
+bound (±0.211 ν). "Supported" from a match with the authors' angle used the answer as evidence.
+A denylist missed `twist_angle_note`. QMC #2 through Baseline picks ε = 10 and ranks the true ε = 6
+twins 48th and 55th of 86, with w0/w1 0.8 vs 0.9 only 0.03 apart in r: ε and w0/w1 read off an IPT
+grid match are not calibrated. Strain (0.15 %) shrinks QMC windows by 0.15–0.35 and moves resets
+0.08–0.14 earlier, matching IPT's bias in sign and size, so narrow windows in real data cannot be
+attributed to the solver alone. The row and fragment fixes leave every published `qmc_bias()`
+number unchanged.
+
+**If wrong.** If C's `infer` reads panel_meta keys outside the allowlist, it now silently loses
+them. Re-check when C's code lands. If 0.05 ν is tighter than the real calibration error (Wong:
+±0.5 V read off ticks ≈ 0.05 ν; Choi: ±0.05 V ≈ 0.04 ν), pinned fits are confidently wrong and the
+free fit should be primary. If QMC #3 differs from #2 in θ or ε as well as strain (the README does
+not say), `strain_control` mixes the two. If the 2 ν zoom-in threshold is too strict, useful
+partial panels get flagged.
+
+---
+
+## D-040 — Off-grid 11.6 K sweeps at θ = 1.12, 1.14, 1.16° (ε 6, 8) from validated Călugăru table rows; still no 2 K
+*2026-12-16 · D · active*
+
+**Context.** D-036 (1) capped solver runs at θ ≤ 1.10° because `cascade_hunters.params` refuses
+θ > 1.10° and building inputs from the Călugăru tables ourselves looked like inventing them. Samuel's
+off-grid finding (`a/axis-fit` logs 31 and 33, team report 16 Dec; not re-computed on this branch)
+shows a sample beyond the top grid edge does **not** saturate at the edge: C's matcher lands it
+*inside* the grid with high confidence (synthetic Δ = +0.04° past the edge: 94 % interior, mean
+θ = 1.029° vs true 1.10°, median max_p 0.89–1.00; real Wong Ext. Data Fig. 4b at 1.21° returns
+θ = 1.02°, max_p = 0.56). So an off-grid sample like oh2021 (1.13°) cannot be diagnosed by edge
+saturation, and the grid has to extend past 1.10°. Samuel is not splitting the runs, so D runs all
+six.
+
+**Decision.** Amends D-036 (1). (1) Build IPT_PARAMS for θ = 1.12, 1.14, 1.16° at w0/w1 = 0.8,
+ξ = 10 nm, ε = 6 and 8 with `scripts/build_offgrid_params.py`. The script reads the w0/w1 = 0.8
+single-particle row and the ξ = 10 nm interaction column directly from `tables_for_arxiv_2.pdf`
+(arXiv:2303.03429 e-print). The tables step in 0.02°, so these are table nodes
+(`theta_interpolated: false`). Each page pair is anchored by its caption θ and its page index, and
+a mismatch aborts. (2) Gate: the script must reproduce every `thf` value (16 keys, 12 of them from
+the table) and every numeric `single_particle` / `interaction` / `coulomb` value of the shipped
+`th1.06_xi10_eps6` **and** `th1.10_xi10_eps6` to < 1e-4, or it writes nothing. Result: max |diff|
+= 0 on both (also 0 on the shipped ε = 8 files). (3) Run all six sweeps with the organisers' grid
+settings copied from `tbg-ipt/scripts/grid_2026-12-11.sh`: `IPT_TERMS=lmf`, T = 11.6 K, ν 0..4.0
+step 0.1, ±300 meV, `--maxit 200`, then `src/fill.py` on each folder. Order: th1.12_eps6,
+th1.14_eps6, th1.12_eps8, th1.14_eps8, th1.16_eps6, th1.16_eps8, so Oh's 1.13° bracket finishes
+first. Output goes in `runs/` (gitignored). (4) **No 2 K runs.**
+
+**Why.** (1) The parameters are not extrapolated or invented. They are the published table rows,
+run through the exact formulas of the shipped files, and the zero-difference gate on two shipped
+angles shows the extraction and formulas match what the organisers used. (3) Same settings as the
+shipped grid, `fill.py` included, so the new cascades are comparable to the 86 shipped ones and are
+not a new solver configuration. ε = 6 and 8 bracket QMC #2's ε and C's fits without spending time
+on 4 and 10. (4) D-038 found no 6 vs 11.6 K effect in the symmetric phase that the data can
+resolve. The low-T physics IPT misses is the ordered phase (QMC `cascade_plot_5`, 5.8 K), which no
+temperature setting adds to IPT. k_B · 2 K = 0.17 meV is below the solver's frequency step
+(`--dw 0.25` meV). The 6 K sweeps already lost 6–10 of 39 fillings to non-convergence, and 2 K
+would lose more.
+
+**If wrong.** If the PDF text order changes for some angle (the pypdf quirk), the caption/index
+anchor aborts rather than mislabelling; the gate only checks 1.06° and 1.10°, so a row-shift that
+affects only higher pages would pass. The per-row length checks (15 single-particle, 25 ξ
+columns) limit that. If these off-grid cascades enter a task-2 grid by accident, they break D-036's
+"86 shipped cascades only" rule for task 2; they are for task 3 (oh2021 bracket) only. If fill.py
+seeds a reset point onto the wrong branch, a window edge moves by one ν step (0.1); `fill.py` logs
+the spread to `alt/`. If ordered-phase physics dominates Oh at 0.25 K, an interior θ fit at
+1.12–1.14° is still a symmetric-phase fit and θ stays *provisional*.
+
+
+## D-041 — Off-grid Oh result: the 92-cascade library does not localise 1.13°; `infer_diagnostics` / `NoFitError` contract for real data
+*2026-12-16 · D · active*
+
+**Context.** The six D-040 sweeps finished (`runs/offgrid_11p6K.log`, "queue finished"; one restart
+after a full disk). C's `main` (merged 16 Dec) now exposes `infer_diagnostics` → (Prediction,
+AxisFit, {r_star, at_bound, kept_frac}). It raises `NoFitError` instead of returning a uniform
+fake, and it takes `CascadeMatcher(extra_cascades=...)` / `load_extra_npz`. Sam ran
+th1.12_xi10_eps8 independently on another machine.
+
+**Decision.** (1) Pack the six sweeps with the organisers' `export_hf.export_grid` (staged symlinks
+`runs/offgrid_stage/th<θ>_xi10_eps<ε>` → `runs/offgrid_hf/theory/ipt/`). Use them only in task 3,
+through `CascadeMatcher(extra_cascades=...)` (92 cascades). Task 2 stays on the 86 shipped
+cascades (D-036). (2) Record the Oh result as: **θ provisional (boundary-capped), not localised.**
+The pinned fit moves from th1.08_w0.7_eps8 (r* 0.319) to the new edge th1.16_xi10_eps8 (r* 0.322,
+`at_bound = θ`, max_p 0.997). The move survives a |ν| ≤ 3.5 mask. Dropping 1.16° sends the fit
+back to th1.08_w0.7_eps8, and 1.12° gets no weight. In-grid controls (Wong low_res, Choi) keep θ,
+ε and the top-1 cascade. (3) Cross-machine diff (ours vs Sam, th1.12_xi10_eps8):
+- `params_json` is the same JSON (one trailing newline differs), with the same 40 ν points.
+- max |ΔA_f| is 70.7 % of peak at ν = 1.70, and differs at 3.90 too: reset-edge bistability.
+- The other 38 points agree to 0.10 % (A_f) and 0.08 % (A_c).
+- `pinned_windows` (4 meV) are identical.
+- **Pre-registered cross-machine verdict (Sam, log_c_ml entries 42-43): PARTIAL.** PASS required
+  max|ΔA_f| ≤ 1 % of peak at every common filling; 38/40 fillings agree within ≤ 0.1 %, and the
+  2 reset-edge points (ν = 1.70, 3.90) differ.
+- Sam's same-machine test (entry 43): re-running ν = 1.70 twice on his own machine, same seed and
+  parameter file (4 and 8 threads), gave solutions 84 % and 11 % of peak away from his original
+  run. The outlier is solver multistability, not machine dependence. Oh puts ~0 weight on 1.12°,
+  so a ν ≈ 1.7 ambiguity there does not affect the Oh conclusion.
+- We use the cascade in task 3 with reset points uncertain by one ν step.
+(4) The real-data contract in `realdata._run_backend`:
+- Prefer `backend.infer_diagnostics`, then `infer`, then `predict`.
+- Pack `r_star`, `at_bound` (and `kept_frac`) into `fits[mode]`.
+- Catch `NoFitError` (the backend's own class or `ch_team.inference.NoFitError`) per mode. A panel
+  with no scorable mode returns `status = "unfit"`, the reason in `refused_why` / `unfit_why`, and
+  `blind_verdicts = {all: refused/unfit}`. A panel with one unfit mode keeps the other.
+- Any other exception still raises. oh2021/fig1d is the live case (1.6 ν zoom-in).
+
+**Why.** (1) The organisers' packer and C's own loader mean the extras are rendered exactly like
+the shipped cascades. The one difference is C's 0.251 ν gap allowance for extras, which covers the
+0.2 gaps left where ν = 1.70 did not converge at 1.14/1.16°, ε 6. (2) A posterior that jumps to
+whichever θ is the library edge, for Δr* = +0.003 and with the neighbouring 1.12/1.14 nodes
+ignored, shows misspecification, not a measurement of 1.13°. Calling it "Oh fits 1.16°" would
+overclaim. Calling it "agrees with 1.13" would be circular. (3) The disagreeing points are the two
+where `fill.py` documents competing solutions, and Sam's same-machine re-runs of ν = 1.70 disagree
+with each other by as much as the two machines do, so the difference is solver multistability,
+not the machine. PARTIAL is the honest score under the pre-registered rule; it does not block use. (4) A crash on one panel used to abort `consistency_check` and every downstream
+table. A silent fallback would fake a fit. `unfit` with the reason is the honest middle, and
+`r_star` / `at_bound` are what every real-data number must be quoted beside (task3_explore §3).
+
+**If wrong.** If the 1.16° jump is real physics (Oh's θ above 1.16°), only sweeps at 1.18–1.20°
+would show it. The fit would then keep moving to the edge, which is indistinguishable from
+edge-seeking without a better model. If w0/w1 = 0.7 extras at 1.12–1.16° existed, Oh might stay on
+0.7 and the jump could shrink; we ran only 0.8 (D-040). If C renames `NoFitError` or drops
+`infer_diagnostics`, `_run_backend` falls back to `infer` / `predict` and NoFitError is no longer
+caught by type; `test_nofit_error_gives_clean_unfit_status` imports C's class and fails first.
+`post_fit_check` still uses the shipped θ range (1.00–1.10°), so on the 92 library Oh's +0.03°
+reads `reported_outside_grid`, not `disagrees`.
