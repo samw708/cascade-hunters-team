@@ -172,3 +172,99 @@ outside the measured range is filled.
 - New tbg-ipt cascades cannot change Task 2, because test uses only the 86 shipped cascades.
 - On real data the bottleneck is axis freedom and preprocessing, not grid density. The one data-backed grid gap
   is θ > 1.10 (oh2021).
+
+## 2026-12-16 (Day 2) — physics matcher: explicit no-fit + r*-tempered σ (prototype, uncommitted)
+
+Worktree `cascade-hunters-c-honest`, branch `c/inference-honest` from origin/c/inference d6e6046. Diff touches
+only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22). Nothing committed or pushed.
+
+### Decision 7a — `NoFitError` instead of a silent uniform guess
+
+- **Decision.** `CascadeMatcher.infer` raises `NoFitError(ValueError)` when no axis setting leaves enough valid
+  gate columns to score any cascade. `predict()` (Task 2 path) keeps the uniform fallback so a CSV row is always
+  written.
+- **Why.** Before this, oh2021 fig1d returned a uniform posterior that looked like an answer. The caller could not
+  tell it from a real fit.
+- **If wrong.** Undo by catching `NoFitError` in the caller. Test output is unaffected (0/240 test items take the
+  no-fit path).
+- **Follow-up for D.** `realdata._run_backend` catches only `NotImplementedError`, so it must also catch `NoFitError`.
+- **Known edge case, still there.** If the gate has only 1 column, the code fails with `IndexError` at
+  `inference.py:375` (`gate[1]`) before it reaches the no-fit check. A gate cut to |V| < 1.0 V triggers this.
+
+### Decision 7b — temper β by best correlation r* (real data only)
+
+- **Formula.** `β_eff = β · min(1, g(r*)/g(r_ref))`, with `g(r) = r/(1−r²)`.
+  - `r_ref = R_STAR_REF = 0.981` is the median r* on 120 fresh synthetic hard items
+    (`make_synth_split(n_per_cell=30, seed=4545, levels=("hard",))`). The other percentiles were p10 0.954,
+    p90 0.995 and min 0.932.
+  - r_ref was measured before any real-data run (script `/tmp/c_honest/r0.py`).
+- **When it switches on.** Only if `"panel_meta" in pe`. Test and dev items carry no `panel_meta`, and the real
+  experiments do, so the two are cleanly separable.
+- **Checks.**
+  - pytest: 19 passed.
+  - `make_submission --split test`: byte-identical to `c_physics_v2.csv`.
+
+### Real panels, temper off → on
+
+| panel (authors θ) | axes | θ | σθ | max_p | r* | β_eff | 2σ covers authors |
+|---|---|---|---|---|---|---|---|
+| wong fig1c_low_res (1.06) | free | 1.08 → 1.02 | 0.0095 → 0.043 | 0.98 → 0.016 | 0.24 | 2.4 | no → yes |
+| wong fig1c_low_res | pinned | 1.06 → 1.08 | 0.012 → 0.046 | 0.69 → 0.015 | 0.20 | 2.0 | yes → yes |
+| oh fig1c (1.13) | free | 1.08 → 1.08 | 0.005 → 0.047 | — | 0.37 | 4.1 | no → yes |
+| oh fig1c | pinned | 1.08 → 1.08 | 0.005 → 0.047 | 0.999 → 0.017 | 0.32 | 3.4 | no → yes |
+| choi fig4a (1.06) | free | 1.06 → 1.08 | 0.020 → 0.046 | 0.92 → 0.028 | 0.43 | 5.0 | yes → yes |
+| oh fig1d | free/pinned | NO FIT → NoFitError | | | | | |
+
+- **Verdict: over-correction.**
+  - At real r* (0.2–0.44), β_eff of 2–5 almost flattens the posterior over 86 cascades (max_p ≈ 0.02).
+  - σθ ≈ 0.046 is basically the spread of the grid itself. The coverage "yes" results are therefore trivial.
+  - The point estimates move by noise (1.06 → 1.08), and w drifts to 0.8.
+- **Likely cause.** The profile likelihood ignores the different N_eff (pixel count and correlation) of real maps.
+- wong2020 ext4b is not in the HF cache, so it was not measured.
+
+### Off-grid synthetic, Samuel's protocol
+
+- Library filtered via `ci.theory_index`. 48 items per arm; seeds 9901 (top) and 9951 (bottom).
+- Script `/tmp/c_honest/offgrid.py`.
+
+| arm | temper | θ 2σ cover | med σθ | med max_p | med β_eff | ε cover |
+|---|---|---|---|---|---|---|
+| top Δ0.04 | off | 0.000 | 0.0100 | 0.889 | 250 | 0.688 |
+| top Δ0.04 | on | 0.000 | 0.0168 | 0.450 | 64 | 0.917 |
+| bottom Δ0.04 | off | 0.021 | 0.0053 | 0.992 | 250 | 0.792 |
+| bottom Δ0.04 | on | 0.062 | 0.0198 | 0.631 | 43 | 0.979 |
+| control top (full lib) | off/on | 1.000 / 1.000 | 0.005 | 1.0 / 1.0 | 250 / 186 | 1.0 |
+| control bottom (full lib) | off/on | 1.000 / 1.000 | 0.005 | 0.999 / 0.984 | 250 / 170 | 1.0 |
+
+- Tempering does not fix θ coverage off-grid. The roughly 0.07° error is a bias past the edge of the grid, and
+  no posterior width over the grid can reach beyond that edge.
+- It does improve ε coverage and lower max_p.
+- In-grid controls are unharmed.
+
+### Status / open options (for review with Gemini, nothing shipped)
+
+1. Take the point estimate from the untempered posterior and use tempering only for σ.
+2. Add an explicit σ_model (≈ 0.03–0.04°, calibrated on the off-grid synthetic arms), plus an r*-based
+   "outside model" flag. Samuel's log 33 gives r* an AUC of 0.96–0.99 at Δ ≥ 0.04.
+3. Make tempering opt-in only (default off) and simply report r*.
+
+- **Current lean.** Ship 7a. For 7b, choose option 3 or option 1+2.
+- **Task 3 caveat.** Do not cite tempered real-data coverage as evidence of calibration, because it is trivial.
+
+### 2026-12-16 — item 7 revised after Gemini review (c/inference-honest, uncommitted)
+
+- Tempering removed from inference.py entirely (no `temper`, no `tempered_beta`, no `R_STAR_REF`). Negative result stands as recorded above; it is reproducible without library code via `_prediction_from_terms(..., beta=beta_eff)`.
+- `predict(pe)` is now `infer(pe)[0]`: raises NoFitError instead of a silent uniform fallback (0/240 test items hit it; regenerated test CSV byte-identical to c_physics_v2.csv).
+- 1-gate/1-bias-column maps raise NoFitError before the old IndexError.
+- `self.last_diag` (mutable state on the lru_cached singleton; harness.run_items uses threads) replaced by public `infer_diagnostics(pe, ...) -> (pred, axes, dict(r_star))`.
+- Rejected from the review: the claim that D's `else: backend.predict(pe)` would silently fake oh2021/fig1d. That branch only runs for backends without `infer`; C has `infer`, so D just needs to catch NoFitError in `_run_backend`.
+- Not built: an `in_model_domain` threshold (every real map sits at r* 0.2–0.44, far below every synthetic map, so reporting r* already says it).
+- pytest 18 passed.
+
+### 2026-12-16 — infer_diagnostics gains at_bound (after Gemini's second review)
+
+- `diag["at_bound"]`: theta/eps/w0w1 whose point estimate sits on the library grid edge (θ 1.00/1.10, ε 4/10, w0/w1 0.7/0.9), plus fitted axes within 1% of their active search range of a bound (same threshold as a_sample_table.py's hand-coded 2.45/2.5 and 0.98·tol). Bounds come from `_nominal_axis_config`, so free/pinned tolerances are respected.
+- Real panels (script /tmp/c_honest/diag_real.py, not committed): wong fig1c_low_res free θ 1.08 r* 0.239 [eps, w0w1, dv_per_nu]; pinned θ 1.06 r* 0.197 [eps, w0w1, gamma_tip]; oh fig1c free θ 1.08 r* 0.366 [w0w1, gamma_tip]; pinned θ 1.08 r* 0.316 [w0w1, gamma_tip].
+- Caveat: oh fig1c (authors' θ 1.13, off-grid) answers 1.08, so θ is NOT flagged at_bound. A grid-edge θ flag does not detect off-grid samples; r* does (0.32 vs ≥0.85 synthetic).
+- Verified Gemini's (e): θ library span is 1.00–1.10 in 0.02 steps (6 values).
+- pytest 19 passed (new test_infer_diagnostics_contract: interior θ 1.04 not flagged, θ 1.10 flagged, r* > 0.9 on clean synthetic).
