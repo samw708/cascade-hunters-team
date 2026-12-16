@@ -986,3 +986,32 @@ contradict a teammate's measurement.
 
 **Breaks / Task 3.** "Why theory fails" now has one candidate left (IPT vs QMC bias, D's comparison).
 Also: C agrees with B-27's INCONCLUSIVE read (n = 1, edge-truncated); verdict is A's entry 46.
+
+---
+
+### B-29 · 2026-12-16 · Same-device test scored INCONCLUSIVE; window position depends on gate resolution
+
+**Decision.** (1) A scored B-27's extraction INCONCLUSIVE (A's log entry 46): one Oh fig1f window and
+one Wong high_res window inside the candidate range, so n = 1. No re-run with other settings (that
+would be a post-hoc second test). Table wording: "inconclusive: no reliable second marker".
+(2) New Limitations bullet in `docs/task1_compare.md`: window positions and widths depend on gate
+resolution. (3) §4 wording: "0.15 % strain" → "0.15 % strain + relaxation (QMC #3 vs #2)".
+
+**Why / alternatives.** (1) Pre-registered rule (A's entry 44). (2) A's post-hoc observation from
+B-27's numbers: Wong fig1c_low_res (1.0 V steps) merges high_res's (0.15 V) two windows
+(−14.35, −6.55 V) into one (−10.5 V) and finds one at −26.5 V that high_res does not, at the same
+temperature and cooldown. Task 1's Wong width (0.69 ν, B-13) is from low_res. A also notes the Oh
+window's extra width (−21.6 to −17.4 V, ν −2.0 to −2.4) sits in Oh's superconducting-gap range,
+a failure mode listed in entry 44 in advance. (3) `docs/task3_explore.md` §2.2: QMC #3 differs from
+#2 in strain *and* lattice relaxation, so `strain_control()` measures both together (teammate review
+after PR #11).
+
+**If wrong.** Nothing numeric changes. B-20's Oh headline is from one panel and untested against
+resolution, now stated.
+
+**Run.** None new; numbers from B-27 and A's entry 46.
+
+**Numbers.** As in B-27.
+
+**Breaks / Task 3.** Window widths are only comparable between maps of similar gate step; Wong
+window claims stay withdrawn. At 0.2 K the superconducting gap can mimic a pinned band near ν −2..−3.
