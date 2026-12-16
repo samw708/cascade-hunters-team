@@ -1082,3 +1082,105 @@ general number. (2) The noise proxy is high-frequency content along bias; at 2 K
 features (correlated gaps) add to it, so it overstates noise, and the control's white noise is
 largely removed by C's 1.5 meV smoothing; tip-state differences between sweeps are not
 controlled. (3) Fig. 4f was recorded at 0.05 V gate steps and is subsampled to 0.1 V.
+
+## 2026-12-16 — 30. Pre-registration: the per-sample table ("best match + where theory fails") and an off-grid control
+
+**Decided.** Assemble one row per real STM gate map with C's best match, A's data-derived
+calibration, sample conditions from the papers, and misfit flags, as the team's Task 3 headline.
+Rules below fixed before the script is run on any panel new to C's matcher (Oh Fig. 1f, Wong
+Ext. Data Fig. 4a/4b, Wong fig1c_high_res, fig3b, Oh fig1d).
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py` (written after
+this entry; C's code read-only at d6e6046; output to `runs/sample_table.md`, git-ignored, copied
+into entry 31).
+
+**Metrics.** **not measured** yet. Rules:
+
+- *Panels.* wong2020 fig1c_low_res, fig1c_high_res, fig3a, fig3b (9 T); oh2021 fig1c, fig1d; Oh
+  Fig. 1f (Zenodo, entry 26); choi2021 fig4a; Choi Fig. 4f/g/h/i (entry 29 settings, not re-run
+  differently); Wong Ext. Data Fig. 4b (1.21°) and 4a (0.85°) (Zenodo 3653524, entry 21).
+- *Calibration.* A's `fit_gate_axis` where its verdict is supported or provisional; otherwise
+  the organisers' calibration; Oh Fig. 1f uses Wong Device A's data-derived calibration (same
+  device, entry 25); Ext. Fig. 4a (A refused, no organisers' calibration) uses Wong Device B's
+  9.79 V/ν scaled by (0.85/1.05)², which uses the authors' angle and is flagged *not blind*.
+  C's real-data tolerances: dv_rel_tol 0.01, vcnp_tol 0.5 V. If A's tip gating is resolved
+  (|κ| > 0.06 V/mV), a deshear row is added.
+- *Columns.* Device, site, T, B, strain (paper), θ_authors (shown after the fit), best match
+  θ/ε/w0w1, max_p, r*, parameters at a grid edge or bound, and a misfit note built only from
+  logged results.
+- *Off-grid control (the only verdict).* Ext. Fig. 4b (authors 1.21°) and 4a (0.85°) are 0.11 and
+  0.15° outside the grid. PASS if C's best θ is at the nearest grid edge (1.10 and 1.00) for
+  both: then "θ at an edge" is a usable off-grid flag. FAIL if either returns an interior θ: then
+  an interior θ does not prove a sample is on-grid, and the θ column must carry that caveat.
+- *Strain.* Descriptive only, no verdict: across these samples strain is confounded with
+  temperature, site and device (Oh A is both the coldest and the most strained).
+
+**Reading.** The table is an assembly of logged and new fits; only the off-grid control is a test.
+
+**Failure modes.** (1) r* is not comparable across panels with different windows and bias ranges;
+it is shown for within-row context. (2) Partial-range panels (high_res, fig1d, Fig. 1f) constrain
+the axes weakly. (3) fig3b at 9 T is outside the model (0 T); it is a scope row, not a fit.
+
+## 2026-12-16 — 31. Per-sample table assembled; off-grid control FAILS: spectral θ is not reliable off-grid, the lever arm is
+
+**Decided.** (1) The per-sample table below is the team's Task 3 draft, with the θ column caveated:
+C's matcher returned an interior θ (1.02) for a sample the authors put at 1.21°, so an interior
+best-match θ does not show a sample is on-grid, and agreement with the authors on on-grid samples
+is weaker evidence than it looks. (2) For twist angle, report the gate lever arm (θ² scaling
+within one device, entry 21, pre-registered PASS) alongside the spectral θ: it recovers the
+off-grid sample where spectral matching does not. C's code read-only (d6e6046, worktree clean).
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_sample_table.py` (two loader
+fixes during the run, neither touching a rule: an empty-candidate guard after C's matcher returned
+no terms for oh fig1d, and a row-key typo for Choi Fig. 4f–i); implied angle from entry 21's
+numbers inline.
+
+**Metrics.** Table (`runs/sample_table.md`; r* is not comparable across rows with different
+windows):
+
+| sample | device / site | T, B | strain | calibration | best match theta (authors) | eps | w0/w1 | max_p | r* | at edge / bound | where the theory fails (flags) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| wong fig1c_low_res | Wong A = Oh B / AA | 6 K, 0 T | 0.1 % | A (supported) | 1.06 (1.06) | 4 | 0.7 | 0.62 | 0.200 | eps, w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); eps at grid edge: absorbs missing physics (strain/screening, log 25); w0/w1 at grid edge |
+| wong fig1c_low_res + deshear (kappa -0.142) | Wong A = Oh B / AA | 6 K, 0 T | 0.1 % | A (supported) | 1.04 (1.06) | 4 | 0.8 | 0.90 | 0.212 | eps | eps at grid edge: absorbs missing physics (strain/screening, log 25) |
+| wong fig1c_high_res | Wong A = Oh B / AA | 6 K, 0 T | 0.1 % | organisers' | 1.00 (1.06) | 4 | 0.8 | 0.98 | 0.286 | theta, eps | eps at grid edge: absorbs missing physics (strain/screening, log 25); partial filling range: axes weakly constrained |
+| wong fig3a | Wong B / AB | 6 K, 0 T | 0.2 % | A (provisional) | 1.06 (1.05) | 9 | 0.7 | 0.88 | 0.502 | w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; AB site: remote-band weight, f-electron DMFT less direct |
+| wong fig3a + deshear (kappa -0.105) | Wong B / AB | 6 K, 0 T | 0.2 % | A (provisional) | 1.06 (1.05) | 9 | 0.7 | 0.84 | 0.490 | w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; AB site: remote-band weight, f-electron DMFT less direct |
+| wong fig3b | Wong B / AB | 6 K, 9 T | 0.2 % | organisers' | 1.02 (1.05) | 9 | 0.7 | 0.45 | 0.432 | w0w1, gamma_tip | B = 9 T: outside the model (0 T); gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; AB site: remote-band weight, f-electron DMFT less direct |
+| oh fig1c | Oh A / AA | 0.25 K, 0 T | 0.4 % | A (supported) | 1.08 (1.13) | 8 | 0.7 | 1.00 | 0.324 | w0w1, gamma_tip | authors' angle off-grid; T = 0.25 K, below the ~10 K ordering scale: match quality drops at low T (log 29); gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; strain 0.4 %: not in the model |
+| oh fig1d | Oh A / AA | 0.2 K, 0 T | 0.4 % | organisers' | no fit (1.13) | - | - | - | - | - | C's matcher returns no candidate: gate window too narrow for its axis search |
+| choi fig4a | Choi / AB | 0.4 K, 0 T | < 0.3 % (region) | A (provisional) | 1.06 (1.06) | 9 | 0.7 | 0.83 | 0.452 | w0w1, gamma_tip | T = 0.4 K, below the ~10 K ordering scale: match quality drops at low T (log 29); gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; AB site: remote-band weight, f-electron DMFT less direct |
+| oh fig1f | Oh B = Wong A / AA | 0.2 K, 0 T | 0.1 % | Wong A (A, other cooldown) | 1.02 (1.06) | 5 | 0.8 | 0.96 | 0.409 | - | T = 0.2 K, below the ~10 K ordering scale: match quality drops at low T (log 29); partial filling range: axes weakly constrained |
+| choi fig4f | Choi / ? | 2 K, 0 T | < 0.3 % (region) | entry 29 (4a, theta^2-scaled) | 1.06 (1.07) | 9 | 0.7 | 0.80 | 0.285 | w0w1, gamma_tip | T = 2 K, below the ~10 K ordering scale: match quality drops at low T (log 29); gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge; partial filling range: axes weakly constrained |
+| choi fig4g | Choi / ? | 7 K, 0 T | < 0.3 % (region) | entry 29 (4a, theta^2-scaled) | 1.08 (1.07) | 10 | 0.7 | 0.95 | 0.452 | eps, w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); eps at grid edge: absorbs missing physics (strain/screening, log 25); w0/w1 at grid edge |
+| choi fig4h | Choi / ? | 9.5 K, 0 T | < 0.3 % (region) | entry 29 (4a, theta^2-scaled) | 1.08 (1.07) | 10 | 0.7 | 0.95 | 0.513 | eps, w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); eps at grid edge: absorbs missing physics (strain/screening, log 25); w0/w1 at grid edge |
+| choi fig4i | Choi / ? | 20 K, 0 T | < 0.3 % (region) | entry 29 (4a, theta^2-scaled) | 1.06 (1.07) | 9 | 0.7 | 0.90 | 0.537 | w0w1, gamma_tip | gamma_tip at bound: misspecified (log 19); w0/w1 at grid edge |
+| wong ext4b | Wong A = Oh B / AA | 6 K, 0 T | 0.2 % | A (supported) | 1.02 (1.21) | 5 | 0.8 | 0.56 | 0.287 | - | authors' angle off-grid |
+| wong ext4b + deshear (kappa -0.071) | Wong A = Oh B / AA | 6 K, 0 T | 0.2 % | A (supported) | 1.00 (1.21) | 4 | 0.7 | 0.59 | 0.304 | theta, eps, w0w1, gamma_tip | authors' angle off-grid; gamma_tip at bound: misspecified (log 19); eps at grid edge: absorbs missing physics (strain/screening, log 25); w0/w1 at grid edge |
+| wong ext4a | Wong B / AA | 6 K, 0 T | 0.3 % | Wong B x (0.85/1.05)^2 - NOT BLIND | 1.00 (0.85) | 4 | 0.7 | 1.00 | 0.086 | theta, eps, w0w1 | authors' angle off-grid; eps at grid edge: absorbs missing physics (strain/screening, log 25); w0/w1 at grid edge; strain 0.3 %: not in the model |
+
+Off-grid control (entry 30): ext4b (1.21 deg) -> 1.02, ext4a (0.85 deg) -> 1.00; VERDICT: FAIL
+
+*Lever arm instead of spectra* (from entries 18 and 21, no new fit): on Wong Device A,
+θ = 1.06° × √(11.866 / 9.400) = **1.191 ± 0.025°** for Ext. Fig. 4b, against the authors' 1.21°,
+where the spectral best match gives 1.02. This angle is relative: it borrows the authors' 1.06° for
+the reference spot of the same device.
+
+**Reading.** (1) **Off-grid control FAIL.** For 1.21° the matcher picks 1.02, with max_p 0.56 and
+nothing at an edge (before deshear), so neither "θ at an edge" nor r* flags it. For 0.85° it
+picks the 1.00 edge with the lowest r* in the table (0.086), but that row's calibration is not
+blind. The matcher's θ is driven by spectral shape after five nuisance axes are fitted, and
+outside the grid those axes can absorb the change. (2) Hence the authors-agreement on on-grid
+samples (Wong fig1c 1.06/1.06, fig3a 1.06/1.05, Choi 1.06–1.08/1.06–1.07) is consistent but
+not proof, and Oh A's 1.08 against 1.13° cannot be read as "the sample is at 1.08". (3) Misfit
+flags common to nearly every row: γ_tip at its bound and w0/w1 at 0.7. Temperature is a
+measured cause for the sub-10 K rows (entry 29). ε sits at 4 on Wong Device A and at 9–10 on the
+AB-site and Choi rows. (4) Removing the measured tip-gating tilt on Wong fig1c frees γ_tip and
+w0/w1 (0.8, interior) and raises max_p to 0.90 but keeps ε at 4. (5) Partial-range rows
+(fig1c_high_res 1.00, Oh Fig. 1f 1.02, oh fig1d no fit) are not usable for θ. (6) Strain is
+not separable here (entry 30).
+
+**Failure modes.** (1) One off-grid sample above and one below the grid, the lower with a
+non-blind calibration; a second above-grid map would firm up the FAIL. (2) The lever-arm angle
+needs a same-device reference with a known angle and fails where the lever arm is biased
+(Choi, entry 22: −6 to −10 %). (3) Conditions in the table are from the papers; the Choi Fig.
+4f–i site is not stated in the caption and is shown as "?".
