@@ -1529,3 +1529,70 @@ sub-kelvin same-device map (Oh Fig. 1f), Oh A's ε 8 and the not-blind 0.85° ro
 **Failure modes.** (1) Point estimates carry entry 33's caveat (interior θ for off-grid truths,
 overconfident posteriors); no σ is given for real samples. (2) r* is not comparable across rows.
 (3) The ±40 mV refit was added after entry 30 and was not pre-registered.
+
+## 2026-12-16 — 42. Off-grid θ = 1.12° (ε = 8, w0/w1 = 0.8): parameter check against an independent table copy, and pre-registration of the cross-machine reproduction
+
+**Decided.** Agreed with D (option b of the 3 + 3 split): D runs all six off-grid sweeps
+(θ 1.12 / 1.14 / 1.16 × ε 6 / 8); A re-runs `th1.12_xi10_eps8` (the bracket for Oh's 1.13° device) on a
+different machine as an independent reproduction, from D's parameter file. Before running, A checks
+every number in D's file against A's own copy of Călugăru et al. (arXiv:2303.03429, full paper PDF,
+md5 ce9319064eba60ff406e22f4e93ccb2a, text from `pdftotext`), not D's e-print extraction.
+
+**Command.** Parameter file pasted by D, saved as `runs/grid/params/th1.12_xi10_eps8.json` in the
+tbg-ipt checkout (ea4a28b), md5 df657085995174e2b4f7b1e6b45b1432. Checked by eye against Tables S46 /
+S47 (the S47 caption refers to S46, whose caption reads θ = 1.12°); derived Coulomb terms recomputed
+with the formulas in D's `scripts/build_offgrid_params.py` (bf4388d), which reproduce the shipped
+θ = 1.10, ε = 8 value V = 39.780532225089516 exactly. Run: `scripts/grid_list.sh LIST 4 a`
+(organisers' script unchanged: lmf, 11.6 K, ν 0..4 step 0.1, ±300 meV, `--maxit 200`, then `src/fill.py`;
+4 threads), then `scripts/export_hf.py:export_grid` into a fresh directory.
+
+**Metrics.** Parameter check: all 13 single-particle values (w0/w1 = 0.80 row) and all 6 interaction
+values (w0/w1 = 0.8, ξ = 10 nm, × 6/8) agree with the table to the printed digits; k_θ, a_M, Ω0,
+V0/Ω0, λ_A and WAV agree to every printed digit. Machine check (before this entry, same settings):
+5 fillings of the shipped θ = 1.10 / ε = 8 / 0.8 cascade (ν 0.8–1.2, all converged) reproduce the
+shipped A_f to max|ΔA_f| / max|A_f| = 0.04–0.74 %, correlation ≥ 0.99998. Reproduction: not measured
+yet.
+
+**Pre-registered (before either 1.12° result exists).** Compare A's and D's packed
+`th1.12_xi10_eps8.npz` on the fillings converged in both:
+- PASS if, at every common ν, max|ΔA_f| / max|A_f| ≤ 1 % (the same-machine-vs-shipped check above
+  reached 0.74 %) and the two converged-point sets differ by ≤ 1 point;
+- PARTIAL if ≤ 1 % at ≥ 90 % of common ν, or if the sets differ by more than 1 point;
+- FAIL otherwise. In that case the off-grid cascades are not used for any Task 3 claim until the
+  difference is explained.
+Secondary, reported but not part of the verdict: each run's best-match change on Oh fig1c when the
+cascade is added through C's `extra_cascades` hook.
+
+**Failure modes.** (1) The parameter check is by eye against a `pdftotext` copy; a misread column
+would hit both extractions only if the PDF itself is ambiguous. (2) Only one of the six off-grid
+cascades is reproduced. (3) The solver uses threads; bit-for-bit equality is not expected, hence
+the tolerance.
+
+## 2026-12-16 — 43. Cross-machine reproduction of `th1.12_xi10_eps8`: PARTIAL (38/40 within 0.1 %); the two outliers are not reproducible on one machine either
+
+**Decided.** Score the entry-42 pre-registration with D's diff of the two packed cascades, and test
+D's reading of the two outliers (bistable branches) by re-running one of them on A's machine.
+
+**Command.** A's run: `scripts/grid_list.sh LIST 4 a` (tbg-ipt ea4a28b, unchanged), 9 min 36 s,
+40/41 converged (ν = 4.0 not converged, as in the shipped cascades, which end at 3.9), packed by
+`export_hf.py:export_grid` → md5 88e62b13f5ccbe0f8e97b7ef614fd1dc. Comparison: D's diff of A's and
+D's packed files (D's machine; A has not re-run the diff). Re-run: `src/sweep.py --start 1.7
+--stop 1.7 --step 0.1 --T 11.6 --maxit 200 --seed <A's nu_+1.60.npz>`, IPT_TERMS=lmf, same
+parameter file, once with IPT_NPROC=4 and once with 8; A_f = −Im Σ_f Gloc / π as in `export_hf.py`.
+
+**Metrics.** D's diff: params_json identical; same 40 ν points (max |Δν| = 1.1e-4); 38/40 agree to
+≤ 0.10 % (A_f) and ≤ 0.08 % (A_c) of peak; ν = 1.70 differs by 70.7 % of peak, ν = 3.90 also above
+1 %. **Verdict (entry-42 rules): PARTIAL**: ≤ 1 % at 95 % of common ν (≥ 90 %), 0 points of
+difference in the converged sets, but not ≤ 1 % at every ν. Same-machine re-runs of ν = 1.70 from
+the same seed, both converged on the first attempt: max|ΔA_f| / max|A_f| against A's original
+point (which converged only on its second attempt) = 84.5 % (4 threads) and 11.2 % (8 threads).
+
+**Reading.** *Post hoc, not part of the verdict:* the ν = 1.70 solution is not reproducible on one
+machine from one seed, so the cross-machine outlier measures the solver's multistability at that
+filling, not a machine dependence. That supports D's bistable-branch reading. Away from those
+points the off-grid cascade reproduces to 0.1 %. ν = 3.90 was not re-run.
+
+**Failure modes.** (1) The 38/40 figure is D's measurement; A has not re-run it (A does not hold
+D's file). (2) Matching on a cascade that contains a multistable filling can depend on which branch
+the run landed on; any Task 3 claim that rests on ν ≈ 1.7 at θ = 1.12° should be checked against
+both runs. (3) Only ν = 1.70 was re-run, twice.

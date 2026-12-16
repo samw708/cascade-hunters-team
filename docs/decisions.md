@@ -233,7 +233,7 @@ fetched.
 ---
 
 ## D-015 — Perfect axes score 1.00; the entry is the axis fit
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 **Context.** We did not know how much of the hard-tier loss the axis fit could recover, or whether
 better features and a posterior were also required.
@@ -591,7 +591,7 @@ identified by the symmetry objective, which constrains it only weakly.
 ---
 
 ## D-030 — Specialise: depth on the axis fit, do-no-harm everywhere else
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 **Context.** Whether to pursue excellence in one component or competence across all four.
 
@@ -663,7 +663,7 @@ per item, still milliseconds.
 
 ---
 ## D-032 — Select between nominal and fitted axes by best correlation
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 **Context.** The fitted axis correction regressed `noisy-tip` 1.00 → 0.88 (lab log entry 12) — a
 profile with no axis distortion, where the nominal calibration is the truth and the fit invents a
@@ -684,7 +684,7 @@ items. Not promotable until that cell is non-negative.
 ---
 
 ## D-033 — Select fitted axes only when they win by a calibrated margin
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 Refines D-032.
 
@@ -708,7 +708,7 @@ number.
 ---
 
 ## D-034 — The D-018 tolerance-box rule is built, and ships at T = 0
-*2026-12-15 · Samuel · active*
+*2026-12-15 · Samuel · superseded by D-035*
 
 **Context.** D-018 says predict the lattice cell with the most posterior mass inside the tolerance
 box. `inference.predict` was a stub, so no submission could be produced.
@@ -727,5 +727,40 @@ one-constant change once evidence exists.
 **If wrong.** We forgo up to ~2 items per 300 on hard maps where the template posterior is broad,
 which is where the test set's real difficulty may exceed our banks'. Re-test on a harder or
 real-like bank once one exists.
+
+---
+
+## D-035 — Task 2 is submitted with C's pipeline; A's Task 2 rules are retired, A's axis work moves to real data
+*2026-12-16 · Samuel · active*
+
+Supersedes D-015, D-030, D-032, D-033, D-034.
+
+**Context.** Two independent Task 2 pipelines exist: A's (axis fit → `match_best` with the D-033
+margin → D-018 box rule at T = 0, now `ch_team.a_inference`) and C's (`ch_team.inference`, a
+5-axis-marginalised template posterior with σ). Paired on 396 fresh items (seed 9801, lab log
+entry 17), both score weighted near-hit 1.000; C is exact on 17 more items; seeding C with A's
+axes changes 0 items and true axes 1. On the real test set the two agree on 238/240 near
+(227/240 exact; C's cross-check, c/inference), the 2 differences being a warm-broad blind spot
+of A's v1.
+
+**Decision.** The team's Task 2 submission is C's pipeline (`scripts/make_submission.py` →
+`submissions/submission.csv`, with σ). A's Task 2 decision rules (D-032 selection, D-033 margin,
+D-034 T = 0 box rule) and A's Task 2 strategy (D-015 "the entry is the axis fit", D-030
+"specialise on the axis fit") no longer govern the submission. A's pipeline stays reproducible
+as a cross-check (`scripts/make_submission_a.py` → `submissions/archive/a_test_v1_margin.csv`).
+D-031 (profile over `gamma_tip`) stays active as a property of A's matcher. A's depth moves to
+real data: data-derived gate calibration and tip gating (`realaxes.py`), and the per-sample
+Task 3 table (lab log entries 18–41).
+
+**Why.** Equal on the scored metric, C better on exact hits, C supplies σ (the page asks for
+uncertainties), and A's axes add nothing to C (entry 17). D-030's principle — depth in one
+place, do-no-harm elsewhere — carries over to Task 3, where the data-derived calibration is
+independent of C's matching: it recovers a 1.21° off-grid sample (1.191 ± 0.025°) that spectral
+matching returns as 1.02 (entries 31, 33).
+
+**If wrong.** If C's pipeline fails on the test set in a way A's does not (the 2 disagreeing
+items, or a warm-broad regime harder than our banks), the archived A CSV is the fallback and is
+rebuilt byte for byte by `make_submission_a.py`. The 238/240 figure is C's measurement and has
+not been re-run on our side.
 
 ---
