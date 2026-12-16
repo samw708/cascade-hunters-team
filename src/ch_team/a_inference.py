@@ -3,7 +3,7 @@
 Moved here unchanged from `ch_team/inference.py` (lab log entry 35). That file is C's (its header
 says "Nobody else edits this file"); A had filled it under D-030 while C's role was believed
 unassigned. C's own pipeline lives there on c/inference and is the team's submission path; this
-module keeps A's pipeline reproducible (it produced submissions/test_v1_margin.csv) without touching
+module keeps A's pipeline reproducible (it produced submissions/archive/a_test_v1_margin.csv, formerly submissions/test_v1_margin.csv) without touching
 C's file, so a/axis-fit merges after c/inference with no conflict.
 
 Pipeline: `cache.fit_cached` (module A's axis fit) -> `nuisance.match_best` (template scores under

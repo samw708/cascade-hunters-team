@@ -1345,3 +1345,26 @@ neither side touches the other's files before then.
 **Failure modes.** (1) Checked against c/inference at d6e6046; if C pushes more changes to files A
 also changed, re-run the check. (2) The check covers git conflicts and the unit tests, not a full
 end-to-end submission run on the merged tree.
+
+## 2026-12-16 — 37. make_submission.py back to the original; A's path in make_submission_a.py; A's CSV archived
+
+**Decided.** Following C's merge checklist: restore `scripts/make_submission.py` to the merge base
+9d51641 (C's pipeline builds the team submission, `submissions/submission.csv`, on C's side), move
+A's path into `scripts/make_submission_a.py`, and move A's CSV `submissions/test_v1_margin.csv` to
+`submissions/archive/a_test_v1_margin.csv` so there is one clearly named submission file. Earlier
+entries and decisions that name `submissions/test_v1_margin.csv` refer to this file at its new path.
+
+**Command.** `git checkout 9d51641 -- scripts/make_submission.py`; `git mv
+submissions/test_v1_margin.csv submissions/archive/a_test_v1_margin.csv`; `python
+scripts/make_submission_a.py --split test --out /tmp/a_repro.csv` then `cmp` against the archived
+file; `pytest -q tests`; `git merge-tree --write-tree --name-only origin/c/inference a/axis-fit`.
+
+**Metrics.** Rebuilt CSV (240 rows) **byte-identical** to `submissions/archive/a_test_v1_margin.csv`;
+`make_submission.py` diff against 9d51641 empty; tests 25 passed; merge check: see the commit
+message of this entry's commit.
+
+**Reading.** a/axis-fit no longer changes any file C's pipeline or submission path uses.
+
+**Failure modes.** (1) Docs on other branches that point at `submissions/test_v1_margin.csv` need
+the new path. (2) `make_submission.py` on this branch reaches C's stub until c/inference is
+merged (unchanged from entry 35).

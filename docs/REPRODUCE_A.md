@@ -72,3 +72,9 @@ Post-hoc checks run inline (marked "post-hoc" or "exploration" in the entries: 2
 control in 29, the ε/w0w1 shifts in 33) report their numbers in the entry but have no script.
 Pseudo-experiments are seeded and deterministic; the real-data fits are deterministic given the
 pinned commits and the Hugging Face snapshot above.
+
+## 5. A's Task 2 pipeline (not the team submission)
+
+The team submits C's pipeline (`scripts/make_submission.py`). A's own pipeline is kept reproducible:
+`python scripts/make_submission_a.py --split test --out <file>` rebuilds
+`submissions/archive/a_test_v1_margin.csv` byte for byte (log entry 37).
