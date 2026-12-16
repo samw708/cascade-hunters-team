@@ -961,3 +961,28 @@ Selftest still PASSED.
 **Breaks / Task 3.** With 1 Oh window, n = 1 < 2, which entry 44 defines as INCONCLUSIVE (A to
 confirm). Note: the Oh window's upper edge −10.0 V is the last column of fig1f, so it is truncated
 by the map edge and its centre is not a true centre.
+
+---
+
+### B-28 · 2026-12-16 · task1_compare §4: fig3a comparison caveat, strain dropped as widening candidate
+
+**Decision.** Two corrections from C to §4 of `docs/task1_compare.md`. (1) After "r* 0.636 vs 0.510":
+not like-for-like (QMC and IPT templates use different processing and fit settings; under other
+settings the same comparison gave 0.48, `docs/task3_explore.md` §5). (2) Strain removed as a
+candidate for the wider real windows: D's `strain_control()` finds 0.15 % strain *narrows* windows
+(−0.35 / −0.28 / −0.15 ν, `docs/task3_explore.md` line 322 on main `7ae438f`). Only IPT's own bias
+vs QMC goes in the widening direction.
+
+**Why / alternatives.** Both checked on main before editing (task3_explore §5: "not like-for-like
+… Sam 0.48 vs Mike 0.64"; D's table: "narrower, earlier resets"). Keeping "strain widens" would
+contradict a teammate's measurement.
+
+**If wrong.** Only the interpretation sentence changes; no B number depends on it. B-20's headline
+(Oh windows wider than IPT) is unaffected.
+
+**Run.** None by B (text edit, sources quoted).
+
+**Numbers.** As quoted above.
+
+**Breaks / Task 3.** "Why theory fails" now has one candidate left (IPT vs QMC bias, D's comparison).
+Also: C agrees with B-27's INCONCLUSIVE read (n = 1, edge-truncated); verdict is A's entry 46.
