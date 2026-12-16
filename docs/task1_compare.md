@@ -136,10 +136,9 @@ D's comparison) widens them in nature.
 
 ```bash
 ./.venv/bin/python scripts/b_task1_figures.py --out figures/b_task1     # figure + numbers (B-13)
-git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV.csv
-./.venv/bin/python scripts/b_fit_residuals.py --matches /tmp/c_real_matches_40mV.csv \
+./.venv/bin/python scripts/b_fit_residuals.py --matches docs/c_real_matches_40mV.csv \
     --out docs/b_fit_residuals_40mV.csv                                  # best-match residuals (B-17)
-./.venv/bin/python scripts/b_window_robustness.py --matches /tmp/c_real_matches_40mV.csv  # second cleaning (B-19)
+./.venv/bin/python scripts/b_window_robustness.py --matches docs/c_real_matches_40mV.csv  # second cleaning (B-19)
 ./.venv/bin/python scripts/b_real_first_look.py --plot /tmp/real.png      # real maps + tracked band (B-11)
 ```
 
