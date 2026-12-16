@@ -5,7 +5,8 @@
 import csv
 from pathlib import Path
 import cascade_hunters as ch
-from ch_team.inference import infer_diagnostics
+import numpy as np
+from ch_team.inference import canonical_grid, infer_diagnostics
 
 PANELS = (
     ("wong2020", "fig1c_low_res"),
@@ -17,9 +18,12 @@ PANELS = (
 )
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "c_real_matches.csv"
+OUT_40 = Path(__file__).resolve().parents[1] / "docs" / "c_real_matches_40mV.csv"
 
 
 def main():
+    E_grid, _ = canonical_grid()
+    mask_40 = np.abs(E_grid) <= 40.0
     rows = []
     for ds, pan in PANELS:
         e = ch.load_experiment(ds, pan)
@@ -37,6 +41,7 @@ def main():
         configs = (
             ("pinned", dict(dv_rel_tol=0.01, vcnp_tol=0.05 * dv_nom), "authors_pinned(dv+-1%,vcnp+-0.05nu)+fitted_bias_nl"),
             ("free", {}, "authors_centered_free(dv+-15%)+fitted_bias_nl"),
+            ("pinned_40mV", dict(dv_rel_tol=0.01, vcnp_tol=0.05 * dv_nom, pixel_mask=mask_40), "authors_pinned(dv+-1%,vcnp+-0.05nu,|E|<=40mV)"),
         )
         for mode, kw, axes_src in configs:
             pred, ax, diag = infer_diagnostics(pe, **kw)
@@ -72,7 +77,13 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    print(f"wrote {OUT} ({len(rows)} rows)")
+    rows_40 = [dict(r, mode="pinned") for r in rows if r["mode"] == "pinned_40mV"]
+    with open(OUT_40, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows_40)
+
+    print(f"wrote {OUT} ({len(rows)} rows) and {OUT_40} ({len(rows_40)} rows)")
     print(OUT.read_text())
 
 

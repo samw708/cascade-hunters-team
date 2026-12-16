@@ -16,13 +16,16 @@ warm-broad marginalization:
 """
 import csv
 from functools import lru_cache
+import json
+from pathlib import Path
+import re
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import minimize
 from scipy.special import logsumexp
 from scipy.stats import qmc
 
-from cascade_hunters.io import theory_index, load_theory
+from cascade_hunters.io import TheoryCascade, load_theory, mirrored, theory_index
 from cascade_hunters._pseudoexp import Grid, make_pseudo, nuisance_off
 from .interfaces import AxisFit, NOMINAL_DV, Prediction
 
@@ -138,6 +141,47 @@ def canonical_grid():
     return np.linspace(-58.0, 58.0, 117), np.linspace(-3.7, 3.7, 75)
 
 
+_NPZ_NAME_RE = re.compile(r"th(?P<theta>[\d.]+)(?:_w(?P<w0w1>[\d.]+))?.*_eps(?P<eps>[\d.]+)")
+
+
+def load_extra_npz(path, name=None, theta=None, eps=None, w0w1=None, mirror=True):
+    """Load an off-grid tbg-ipt .npz cascade into (meta_row, TheoryCascade)."""
+    p = Path(path)
+    cas_name = p.stem if name is None else str(name)
+    r = np.load(p)
+    params = json.loads(str(r["params_json"])) if "params_json" in r.files else {}
+    pt = params.get("point", params)
+    m = _NPZ_NAME_RE.search(p.stem)
+
+    th_val = theta if theta is not None else pt.get("theta", float(m.group("theta")) if m else None)
+    ep_val = eps if eps is not None else pt.get("eps", float(m.group("eps")) if m else None)
+    if th_val is None or ep_val is None:
+        raise ValueError(f"cannot determine (theta, eps) for extra cascade {p}")
+    w_val = w0w1
+    if w_val is None:
+        w_val = pt.get("w0w1")
+    if w_val is None:
+        w_val = float(m.group("w0w1")) if (m and m.group("w0w1") is not None) else 0.8
+
+    meta = dict(
+        name=cas_name,
+        params=params,
+        T=float(r["T_K"]) if "T_K" in r.files else 11.6,
+        solver=str(r["solver"]) if "solver" in r.files else "ipt",
+    )
+    for opt_k in ("mu", "n_f", "sigma"):
+        if opt_k in r.files:
+            meta[opt_k] = r[opt_k]
+    meta["nu_exact"] = r["nu"]
+
+    nu = np.round(r["nu"], 2)
+    cas = TheoryCascade(r["w"], nu, r["A_f"].astype(float), r["A_c"].astype(float), meta)
+    if mirror and float(nu.min()) >= -0.05:
+        cas = mirrored(cas)
+    meta_row = {"name": cas_name, "theta": float(th_val), "eps": float(ep_val), "w0w1": float(w_val)}
+    return meta_row, cas
+
+
 class CascadeMatcher:
     """Physics-informed matcher with 5-axis search and 3-level warm-broad template bank."""
 
@@ -148,6 +192,8 @@ class CascadeMatcher:
         sigma_theta_floor=SIGMA_THETA_FLOOR,
         sigma_eps_floor=SIGMA_EPS_FLOOR,
         mode_slack=MODE_SLACK,
+        extra_cascades=None,
+        base_library=True,
     ):
         self.beta = float(beta)
         self.prior_weight = float(prior_weight)
@@ -160,7 +206,28 @@ class CascadeMatcher:
         self.n_nu = len(self.nu_grid)
         self.nu_sq = (self.nu_grid ** 2).astype(np.float64)
 
-        self.index = theory_index()
+        entries = [(r, None, 0.151) for r in theory_index()] if base_library else []
+        seen_names = {r["name"] for r, _, _ in entries}
+        if extra_cascades is not None:
+            for item in extra_cascades:
+                if isinstance(item, (str, Path)):
+                    meta_row, cas = load_extra_npz(item)
+                else:
+                    raw_meta, cas = item
+                    meta_row = {
+                        "name": str(raw_meta["name"]),
+                        "theta": float(raw_meta["theta"]),
+                        "eps": float(raw_meta["eps"]),
+                        "w0w1": float(raw_meta["w0w1"]),
+                    }
+                if meta_row["name"] in seen_names:
+                    raise ValueError(f"duplicate cascade name: {meta_row['name']!r}")
+                seen_names.add(meta_row["name"])
+                entries.append((meta_row, cas, 0.251))
+        if not entries:
+            raise ValueError("CascadeMatcher requires at least one cascade")
+
+        self.index = [r for r, _, _ in entries]
         self.n_cas = len(self.index)
         self.n_banks = len(WARM_BROAD_SPECS)
         self.bank_log_priors = np.log(np.array([spec[1] for spec in WARM_BROAD_SPECS], dtype=float))
@@ -169,11 +236,11 @@ class CascadeMatcher:
         self.epsilons = np.array([float(r["eps"]) for r in self.index])
         self.w0w1s = np.array([float(r["w0w1"]) for r in self.index])
 
-        # Pre-render 3 warm-broadening banks x 86 cascades on the canonical (E_grid, nu_grid).
+        # Pre-render 3 warm-broadening banks x n_cas cascades on the canonical (E_grid, nu_grid).
         T = np.zeros((self.n_banks, self.n_cas, self.n_E, self.n_nu), dtype=np.float32)
         canon_grid = Grid(self.E_grid, NOMINAL_DV * self.nu_grid)
-        for k, r in enumerate(self.index):
-            cas = load_theory(r["name"])
+        for k, (r, cas_obj, nu_gap) in enumerate(entries):
+            cas = load_theory(r["name"]) if cas_obj is None else cas_obj
             for b_idx, (_, _, overrides) in enumerate(WARM_BROAD_SPECS):
                 p_bank = nuisance_off()
                 p_bank.update(overrides)
@@ -181,7 +248,7 @@ class CascadeMatcher:
                     cas,
                     p_bank,
                     canon_grid,
-                    max_nu_gap=0.151,
+                    max_nu_gap=nu_gap,
                     clip_gate=False,
                     noise=False,
                 )
@@ -557,7 +624,7 @@ class CascadeMatcher:
                                            dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)[1]
         at_bound = [n for n, v, g in (("theta", pred.theta, self.thetas), ("eps", pred.eps, self.epsilons),
                                       ("w0w1", pred.w0w1, self.w0w1s))
-                    if np.isclose(v, g.min()) or np.isclose(v, g.max())]
+                    if not np.isclose(g.min(), g.max()) and (np.isclose(v, g.min()) or np.isclose(v, g.max()))]
         at_bound += [n for n, v, (lo, hi) in zip(("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip"), best_alpha, bounds)
                      if min(v - lo, hi - v) <= 0.01 * (hi - lo)]
         kept_frac = 1.0 if pm is None else float(pm.mean())

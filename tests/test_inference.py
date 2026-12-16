@@ -231,3 +231,67 @@ def test_fixed_axes_preserves_axes_and_skips_refit():
     )
     _, ax_used, _ = infer_diagnostics(pe, pixel_mask=np.abs(E_grid) > 5.0, fixed_axes=custom_ax)
     assert ax_used == custom_ax
+
+
+def test_load_extra_npz_matches_load_theory():
+    from cascade_hunters.io import data_dir
+    from ch_team.inference import load_extra_npz
+
+    row = theory_index()[0]
+    npz_path = data_dir() / "theory" / "ipt" / f"{row['name']}.npz"
+    meta, cas = load_extra_npz(npz_path)
+    ref = load_theory(row["name"])
+    assert meta["name"] == row["name"]
+    assert meta["theta"] == pytest.approx(row["theta"])
+    assert meta["eps"] == pytest.approx(row["eps"])
+    assert meta["w0w1"] == pytest.approx(row["w0w1"])
+    assert np.allclose(cas.w, ref.w)
+    assert np.allclose(cas.nu, ref.nu)
+    assert np.allclose(cas.Af, ref.Af)
+    assert np.allclose(cas.Ac, ref.Ac)
+
+
+def test_extra_cascades_extends_grid_and_recovers_offgrid_theta():
+    from cascade_hunters.io import TheoryCascade
+    from ch_team.inference import CascadeMatcher
+
+    rng = np.random.default_rng(31)
+    # Use a distinct low-theta/low-eps spectral shape labeled as an off-grid theta=1.14 cascade.
+    r0 = next(r for r in theory_index() if abs(r["theta"] - 1.00) < 1e-6 and r["eps"] == 4)
+    base_cas = load_theory(r0["name"])
+    cas_114 = TheoryCascade(
+        w=base_cas.w * 1.15,  # stretched energy scale so it is distinguishable from every base cascade
+        nu=base_cas.nu,
+        Af=base_cas.Af,
+        Ac=base_cas.Ac,
+        meta=dict(base_cas.meta, name="th1.14_w0.8_xi10_eps6"),
+    )
+    meta_114 = {"name": "th1.14_w0.8_xi10_eps6", "theta": 1.14, "eps": 6.0, "w0w1": 0.8}
+
+    m = CascadeMatcher(extra_cascades=[(meta_114, cas_114)])
+    assert len(m.names) == 87
+    assert m.thetas.max() == pytest.approx(1.14)
+
+    pe = make_pseudo(
+        cas_114,
+        params_for(PROFILES["noisy-tip"], LEVELS["easy"], rng),
+        Grid.like("wong2020-low"),
+        rng,
+        max_nu_gap=0.151,
+    )
+    pred, _, diag = m.infer_diagnostics(pe)
+    assert pred.cascade == "th1.14_w0.8_xi10_eps6"
+    assert pred.theta == pytest.approx(1.14)
+    assert diag["r_star"] > 0.9
+
+    r1 = theory_index()[10]
+    cas_b = load_theory(r1["name"])
+    meta_b = {"name": r1["name"], "theta": float(r1["theta"]), "eps": float(r1["eps"]), "w0w1": float(r1["w0w1"])}
+    m_only = CascadeMatcher(extra_cascades=[(meta_114, cas_114), (meta_b, cas_b)], base_library=False)
+    assert len(m_only.names) == 2
+    pred_only, _, diag_only = m_only.infer_diagnostics(pe)
+    assert pred_only.cascade == "th1.14_w0.8_xi10_eps6"
+    assert "theta" in diag_only["at_bound"]  # two distinct thetas -> grid edge is meaningful
+
+    with pytest.raises(ValueError, match="duplicate cascade name"):
+        CascadeMatcher(extra_cascades=[(meta_b, cas_b)], base_library=True)

@@ -252,6 +252,30 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - **On-grid (`seed=6101`):** `near_hit = 1.000 (32/32)` across all 7 two-sided masks for both `fixed` and `refit` (`mean_r*` stays `0.970–0.986`, `exact` dips modestly to `0.875` `fixed` / `0.844` `refit` on `only_E_le_10`). On synthetic data matching the generator, every spectral band is redundant and self-consistent.
   - **Off-grid (`seed=6102`):** `near_hit = 0.000 (24/24)` across all masks, `mean_r*` drops to `0.866–0.967` vs. `0.970–0.986` on-grid, and `13–17/24` items flip top-1 under `only_E_le_10`, `hide_resets`, or `hide_phonon_22` (`0–14/24` `fixed`, `14–17/24` `refit`), reproducing the mask sensitivity seen on real STM maps when the forward model is outside the bank.
 
+---
+
+## 2026-12-16 — Entry 7: `extra_cascades` Extension Hook, Common `±40 mV` Fits for B & Strained-QMC J1 Ablation
+
+### 1. `extra_cascades`, `base_library` & `load_extra_npz` (`src/ch_team/inference.py`, `tests/test_inference.py`)
+- **Purpose:** Unblocks A & D's `θ = 1.12, 1.14, 1.16` `tbg-ipt` sweep and Task 3 custom-template comparisons (`QMC`) without modifying `CascadeMatcher` internals or Task 2 `predict()`.
+- **API:**
+  - `load_extra_npz(path, name=None, theta=None, eps=None, w0w1=None, mirror=True)` loads any `tbg-ipt` `.npz` (`w, nu, A_f, A_c, params_json`) and mirrors `nu >= 0` into `(meta_row, TheoryCascade)`.
+  - `CascadeMatcher(..., extra_cascades=None, base_library=True)` accepts `.npz` paths or `(meta_row, TheoryCascade)` pairs alongside (or instead of) the shipped 86 cascades, rejecting duplicate names and guarding `at_bound` against single-value axes (`np.isclose(g.min(), g.max())`).
+- **Tests:** `test_load_extra_npz_matches_load_theory` and `test_extra_cascades_extends_grid_and_recovers_offgrid_theta` (`./.venv/bin/python -m pytest -q` → `24 passed in 11.45s`).
+
+### 2. Common `±40 mV` (`pinned_40mV`) Real-Panel Table (`scripts/c_real_matches.py`)
+- **Command:** `./.venv/bin/python scripts/c_real_matches.py` → appends `6` `pinned_40mV` (`|E| <= 40 mV`, D-024 pins) rows to `docs/c_real_matches.csv` (`18` total rows, preserving all `12` full-window `pinned`/`free` rows identically) and exports `docs/c_real_matches_40mV.csv` (`6` rows labeled `mode=pinned` for Joel's `scripts/b_fit_residuals.py --matches docs/c_real_matches_40mV.csv`).
+- **Result vs. A logs 38–41:** Cropping to `±40 mV` matches Oh's bias span (`±40 mV`) and B's `prepare_real` window, and reproduces Sam's corner shift: `wong2020/fig1c_low_res` moves `(1.06, 4, 0.7)` `r*=0.1983` → `(1.06, 9, 0.7)` (`th1.08_w0.7_xi10_eps10`, `r*=0.3346`), `wong2020/fig1c_high_res` moves `(1.00, 4, 0.8)` `r*=0.2869` → `(1.06, 9, 0.7)` (`r*=0.3872`), `choi2021natphys/fig4a` moves `(1.06, 9, 0.7)` → `(1.08, 10, 0.7)`, and `zhang2026/fig1b` moves `(1.00, 4, 0.7)` → `(1.02, 5, 0.8)`.
+
+### 3. Strained (`0.15%`) vs. Unstrained (`0%`) QMC J1 Feature-Ablation (`scripts/c_qmc_strain_j1.py` → `docs/c_qmc_strain_j1.csv`, `figures/c_qmc_strain_j1.png`)
+- **Command:** `./.venv/bin/python scripts/c_qmc_strain_j1.py` (`60` rows across `5` blind real panels, comparing Crippa `theory/qmc/cascade_plot_2` `0%` strain and `cascade_plot_3` `0.15%` strain+relaxation at `θ=1.05, ε=6, w0/w1=0.8` under both `fixed_ipt_axes` and D-024 `refit_qmc_axes`).
+- **Where strain's gain lives (`Δr* = r_strained − r_unstrained`):**
+  - **STM panels (`wong1c`, `wong3a`, `oh1c`, `choi4a`):** Strained QMC beats unstrained QMC on full and `common_40mV` under both arms (`fixed_ipt_axes` full `Δr*`: `+0.0895` Wong 1c, `+0.2282` Wong 3a, `+0.1265` Oh 1c, `+0.1042` Choi 4a; `refit_qmc_axes` full: `+0.0775`, `+0.2087`, `+0.1551`, `+0.1060`).
+  - **Confirmation of A/D's hypothesis on `wong1c`, `oh1c`, `choi4a`:** Inside **`|E| <= 10 meV` (`only_E_le_10`)**, strain gain stays strongly positive (`fixed` `Δr* = +0.1412 / +0.1312 / +0.1327`; `refit` `+0.0936 / +0.1267 / +0.0154`), whereas masking low-bias structure (`hide_phonon_22`, `|E| > 22 meV`) shrinks or **reverses** the strain advantage (`refit` `Δr* = -0.0342 / -0.0302 / -0.1599`). Thus, on these three maps, strained QMC's gain comes from the `~±10 meV` strain-split low-bias features rather than the outer Hubbard/cascade branches.
+  - **`wong2020/fig3a` (the authors' strained AB-site map) exception:** Strained QMC maintains large `Δr*` across every band (`refit` `+0.1564` at `|E| <= 10`, `+0.1785` at `|E| > 10`, `+0.1204` at `|E| > 22`) AND **outperforms the entire 86-cascade unstrained IPT library** (`r_strained = 0.6360` full, `0.6442` `common_40mV`, `0.7023` `|E| > 10` vs. best IPT `0.5100 / 0.5456 / 0.5623`).
+  - **`zhang2026/fig1b` (`~1.00°` planar junction):** Both `θ=1.05` QMC templates anti-correlate (`-0.257..-0.434`) whenever `|E| > 10 meV` is included, turning positive only inside `|E| <= 10 meV` (`+0.0756` unstrained, `+0.2458` strained on `refit_qmc_axes`).
+
+
 
 
 
