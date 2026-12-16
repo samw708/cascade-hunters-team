@@ -822,3 +822,32 @@ width 0.50 ν for all; window rows byte-identical to the B-21 file (`d82985c`).
 choi 7; windows and resets counts unchanged. Ablation results: *not measured* by B.
 
 **Breaks / Task 3.** None new.
+
+---
+
+### B-23 · 2026-12-16 · C's ablation with B's boxes: windows do not drive the fit
+
+**Decision.** In the final summary, report pinned windows as a Task 1 *data vs theory* finding
+(Oh 2021 wider than IPT, B-19/B-20), **not** as evidence for which cascade fits best. No change
+to `features.py`.
+
+**Why / alternatives.** C masked B's boxes (`e9e46ba`) and compared with same-size block controls
+from the same energy rows. Windows: top-1 cascade never changes (0/6), effect not consistent
+against controls (above them on two Wong panels, inside/below on Oh and Choi). Resets/far branches
+(exploratory): top-1 changes in 2/12 runs, both on Wong high_res, where a random same-size block
+also changes it, so that map is fragile, not feature-driven. What does drive the fit: fitting only
+|E| ≤ 10 mV changes the winner on all 5 panels, i.e. the outer energy band dominates.
+Alternative ruled out: claiming "windows/resets explain the match" — not supported by the controls.
+
+**If wrong.** Only 6 window runs and 12 reset runs; a small window effect could be hidden. The
+Task 1 width difference itself does not depend on this ablation.
+
+**Run.** C's run, not B's: `scripts/c_b_box_ablation.py`, output `docs/c_b_box_ablation.csv`, log
+`docs/log_c_physics.md` (main `cac6ef3`, branch `c/j1-ablation`). Input boxes:
+`docs/b_ablation_boxes.csv` at `e9e46ba`.
+
+**Numbers.** Top-1 changes: windows 0/6; resets/far branches 2/12 (both Wong high_res, matched by
+a random control); |E| ≤ 10 mV only: 5/5 panels change. Δr* per box: see C's CSV, *not copied here*.
+
+**Breaks / Task 3.** Task 3 conclusions must not lean on window or reset features; the outer
+band (|E| > 10 mV) is what the fit uses. Wong high_res is fragile under any masking.
