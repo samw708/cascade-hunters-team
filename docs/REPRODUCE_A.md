@@ -64,7 +64,9 @@ hackathon, with citation, and never commit them.
 | 39–40 | matched-window same-device test | `PYTHONPATH=src python scripts/real_matched_window.py` | external |
 | 41 | real-sample CSV, full and ±40 mV windows | as 30–31 | external |
 | 42–43 | off-grid θ = 1.12°, ε = 8 cascade and cross-machine check | in the organisers' tbg-ipt checkout (ea4a28b): `scripts/grid_list.sh LIST 4 a`, then `scripts/export_hf.py:export_grid` (parameter file and md5s in the entries) | tbg-ipt |
-| 44 | same-device pinned-window spacing test (rule; extraction by B) | pending | external |
+| 44–46 | same-device pinned-window spacing test (rule by A, extraction by B, verdict in 46) | B's `scripts/b_window_centres.py` at b/features 1256df3: `--wong fig1c_high_res`, `--wong fig1c_low_res`, `--fig1f ~/ch-data-scout/oh2021_zenodo/fig1f`, each with `--v-cnp 1.36 --dv-per-nu 9.400`; scoring by hand from entry 44's rule | B's script, external |
+| 47–48 | stress test beyond the hard level (breaking point, σ honesty, nuisances vs real r*) | `PYTHONPATH=src python scripts/a_stress_synth.py --per-cell 20 --seed 9601` | — |
+| 49–50 | corner test: does heavy calibration error push fits into the real-data corner? | `PYTHONPATH=src python scripts/a_corner_synth.py --per-cell 40 --seed 9701` | — |
 
 Figures: `PYTHONPATH=src python scripts/a_figures.py --twist-data ~/ch-data-scout/wong2020 --choi-work ~/ch-data-scout/choi2021/extracted`
 (writes `figures/a_*.png`, git-ignored).
