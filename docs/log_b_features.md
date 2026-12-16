@@ -643,3 +643,38 @@ near-hit, cover2s: n/a.
   in the data than in the best match (+0.12…+0.41), in line with B-13 and the organisers' note
   that IPT narrows windows.
 - Reset residuals inherit B-11/B-14/B-15: too few resets detected on real maps to say much.
+
+---
+
+### B-17 · 2026-12-16 · Residuals rerun on C's common ±40 mV fits: the sign flips disappear
+
+**Decision.** Use C's ±40 mV pinned table as the primary basis for the residual column
+(`docs/b_fit_residuals_40mV.csv`); keep B-16's full-window file for comparison. Supersedes
+B-16 as the primary result, not its method.
+
+**Why / alternatives.** A showed the best match depends on the bias window (ε 4 → 10 on Wong
+fig1c); C refit all panels on |E| ≤ 40 mV. `prepare_real` already crops to ±40 mV, so fits
+and features now see the same window.
+
+**If wrong.** If the ±40 mV window cuts off something the fit needs (remote-band onsets beyond
+40 mV), the matches are worse, not better, and so are these residuals.
+
+**Run.** `git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV_c382b4c.csv`
+then `./.venv/bin/python scripts/b_fit_residuals.py --matches /tmp/c_real_matches_40mV_c382b4c.csv
+--out docs/b_fit_residuals_40mV.csv`. C's table at `c/inference` @ `c382b4c`. Deterministic.
+
+**Numbers.** Best matches now: th1.08_w0.7_xi10_eps10 for wong fig1c_low_res, fig1c_high_res,
+fig3a and choi fig4a; th1.08_w0.7_xi10_eps8 for oh fig1c. Pinned-window width, median data −
+theory (matched/data windows), fitted | authors:
+wong fig1c_low_res — (0/2) | +0.47 (2/4); wong fig1c_high_res −0.00 (2/2) | +0.22 (3/3);
+wong fig3a +0.23 (4/5) | +0.14 (4/4); oh fig1c — (0/3) | +0.94 (3/4); choi fig4a +0.64 (3/4)
+| +0.46 (4/7). Every matched case is ≥ 0 (data wider or equal); **no sign flips** (B-16 had 2).
+Resets matched 0–3 per panel. near-hit, cover2s: n/a.
+
+**Breaks / Task 3.**
+- Under fitted axes, wong fig1c_low_res and oh fig1c windows no longer match any theory window
+  within 0.3 ν (0/2, 0/3): the de-shift moves them away. Under authors' axes they all match.
+- Four of five STM panels now share one best-match cascade (corner θ 1.08 / ε 10 / w0w1 0.7),
+  A's corner finding. "Data windows wider than the match" is then partly "wider than that one
+  corner cascade" — the comparison has less spread than it looks.
+- Reset residuals still anecdotal (B-11–B-15).
