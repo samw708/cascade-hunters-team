@@ -1266,3 +1266,30 @@ transfer, only within-sample comparisons (as in entry 29) do.
 so these failure rates are a lower bound. (2) 48 items per arm (binomial ±0.07 at 0.5). (3) The
 non-monotone pattern (Δ = 0.04 worse than 0.08 at the top) is partly the library size: at
 Δ = 0.08 only two θ values remain.
+
+## 2026-12-16 — 34. Grid extension is feasible: Călugăru et al. tabulate THF parameters for θ = 0.70–1.60°
+
+**Decided.** Tell D that the parameter source for θ > 1.10° exists and is the same one the
+organisers used, so the grid extension (entry 33) is blocked only on compute and ownership, not
+on inputs. No solver run here (D's lane).
+
+**Command.** `curl -sL -o ~/ch-data-scout/papers/calugaru2023/calugaru2023.pdf
+https://arxiv.org/pdf/2303.03429` (162 pages, md5 ce9319064eba60ff406e22f4e93ccb2a), text with
+pypdf, Appendix I read; organisers' parameters from the `params_json` of grid cascade
+th1.06_xi10_eps6 (w0/w1 0.8).
+
+**Metrics.** Appendix I ("Tables with numerical results") covers θ = 0.70–1.60° in 0.02° steps,
+w0/w1 = 0.0–1.0 in 0.1 steps, ξ = 2–50 nm. Check at θ = 1.06°, w0/w1 = 0.8, ξ = 10 nm, paper vs
+organisers: α1 0.821/0.821, α2 0.571/0.571, λ 0.339/0.339, W 0.955/0.955, t0 0.080/0.08, γ
+−26.184/−26.184, M 2.528/2.528, v* −4.335 eV·Å / −4335 meV·Å, v′* 1.633/1633, v″* −0.0321/−32.1,
+U1 58.16/58.16, U2 2.22/2.22: **all equal**. The organisers' JSON cites the same appendix
+("tables_for_arxiv_2.pdf").
+
+**Reading.** Parameters for θ = 1.12–1.22° (Oh Device A at 1.13°, Wong Ext. Fig. 4b at 1.21°)
+and 0.84–0.86° (Ext. Fig. 4a) can be built by the same mapping; V and WAV follow from θ and
+(W1 + W3)/2 as in the organisers' JSON. Not checked: whether the solver converges there (the
+organisers note θ = 1.10 with w0/w1 = 0.7 is unstable).
+
+**Failure modes.** (1) One grid point checked; the mapping should be re-verified on two or three
+more before use. (2) pypdf text extraction places each single-particle table before its θ heading;
+reading the wrong block gives the neighbouring angle.
