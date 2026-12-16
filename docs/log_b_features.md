@@ -877,3 +877,54 @@ reversed ascending result. With the old `features.py` the two descending tests f
 **Numbers.** No benchmark rerun: ascending-bias output unchanged by construction.
 
 **Breaks / Task 3.** None.
+
+---
+
+### B-25 · 2026-12-16 · task1_compare §4: cite C's logged strain test, drop A's spot check
+
+**Decision.** §4 of `docs/task1_compare.md` now cites C's strained-vs-unstrained QMC test
+(`docs/log_c_physics.md` Entry 7, `docs/c_qmc_strain_j1.csv`) instead of "A also reports … 0.26 vs
+0.11, 0.48 vs 0.23, 0.32 vs 0.21". The 12-of-15 corner sentence stays.
+
+**Why / alternatives.** A's request: those numbers came from an audit spot check that was never a
+logged test (A's entry 40). C's version is logged and reproducible.
+
+**If wrong.** Only the cited source changes; no B number depends on it.
+
+**Run.** None by B. Numbers quoted from `docs/c_qmc_strain_j1.csv` (main `1124035`): strained beats
+unstrained inside |E| ≤ 10 meV on wong1c / oh1c / choi4a; with only |E| > 22 meV kept the advantage
+shrinks or reverses (refit Δr* −0.034 / −0.030 / −0.160); wong fig3a strained r* 0.636 vs best IPT
+0.510 (full, refit axes).
+
+**Numbers.** As above.
+
+**Breaks / Task 3.** None.
+
+---
+
+### B-26 · 2026-12-16 · Window-centre extractor for A's same-device test (not run on real data)
+
+**Decision.** New `scripts/b_window_centres.py`: pinned-window centres in gate volts (midpoint of
+first and last pinned column) plus consecutive spacings, for Wong fig1c (cascade_hunters) and Oh
+fig1f (A's md5-checked loader in `scripts/real_oh_device_b.py`). Only extracts; no verdict.
+
+**Why / alternatives.** A's Ask 1, option 1: same device and gate, so the gate spacing between the
+same two windows should match across both maps; no filling assignment needed. Centres, not edges,
+because real windows are wider than theory (B-19) and width may change between 6 K and 0.2 K.
+Option 2 (tune on Wong, apply to fig1f) ruled out by A: thresholds would cross the 6 K → 0.2 K change.
+Frozen settings, nothing new tuned: `prepare_real` + `find_pinned_windows` (B-6, B-11).
+
+**If wrong.** Detection is in columns and mV, so the gate centres do not depend on the gate→ν map
+except through the |ν| ≤ 3.8 crop; for fig1f the ν map must be given (`--v-cnp`, `--dv-per-nu`).
+
+**Run.** `./.venv/bin/python scripts/b_window_centres.py --selftest` → SELFTEST PASSED. Synthetic
+sawtooth on a fig1f-like gate grid (−37.6…−12.2 V, 0.2 V step), two windows with centres −32.0 and
+−22.4 V: recovered exactly (spacing 9.60 V) for clean, windows widened 0.6 V each side, noise 0.1,
+lever arm 10.5 instead of 9.4 V/ν, and descending gate order. `pytest` 44 passed.
+**Not run on real maps:** A writes the PASS / FAIL / INCONCLUSIVE rule into A's log first. fig1f is
+not on this machine yet.
+
+**Numbers.** Real: *not measured* (waiting for A's rule).
+
+**Breaks / Task 3.** If fewer than two windows match in both maps → INCONCLUSIVE ("no reliable
+second marker"), per A.
