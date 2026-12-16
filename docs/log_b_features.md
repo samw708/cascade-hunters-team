@@ -763,3 +763,38 @@ Wong/Choi result (see B-19 "If wrong").
 **Numbers.** *not measured* (no new run).
 
 **Breaks / Task 3.** None new.
+
+---
+
+### B-21 · 2026-12-16 · Ablation boxes for C in raw units; "far branch" defined as |E| > 15 mV
+
+**Decision.** For C's Task 3 ablation ("which features drive the fit"), B exports one box per
+detected feature in raw units (gate V × bias mV), not masks: C converts boxes to pixel masks with
+the axes it fits with. Features: pinned windows (B-6), resets (onset→fade × bottom→top energy,
+B-5/B-7), and **far branches, defined here as runs of ≥ 2 columns where the tracked band is more
+than 15 mV from 0** (no organiser definition exists). Boxes padded by 2 mV and half a column.
+Five STM panels at ±40 mV (C's pinned fits); oh2021 under both cleanings (B-19).
+
+**Why / alternatives.** C's call: masks built by B on B's ν could land in the wrong place under
+C's axes. Detection runs on the authors' ν (all windows matched there, B-17); ν is mapped back to
+gate through the panel's own (ν, gate) pairs, so the boxes do not depend on that choice.
+Alternative for far branches: everything outside the pinned windows — rejected, it would overlap
+the reset boxes.
+
+**If wrong.** If the 15 mV threshold does not match what C or the judges mean by "far branches",
+that ablation answers a different question. Reset boxes inherit weak real-data reset detection
+(B-15): agreed with C to treat resets and far branches as exploratory, windows as the main result.
+
+**Run.** `git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV_c382b4c.csv`
+then `./.venv/bin/python scripts/b_ablation_boxes.py --matches /tmp/c_real_matches_40mV_c382b4c.csv
+--out docs/b_ablation_boxes.csv` (deterministic). Check inline: all 72 boxes inside their panel's
+raw ranges and not inverted; one conversion verified by hand (wong window ν −3.34…−2.40 → gate
+−31.5…−21.5 V with the authors' 0.7 V + 9.48 V/ν).
+
+**Numbers.** 72 boxes. Windows / resets / far branches: wong fig1c_low_res 4/2/2, fig1c_high_res
+3/3/5, fig3a 4/5/4, oh fig1c 4/3/5 (curvature 5/3/4), choi fig4a 7/3/6. Ablation results (Δr*,
+flips): *not measured* by B — C runs them.
+
+**Breaks / Task 3.** Bias boxes are in raw bias; C's fitted `de0`/`gamma_tip` shift energies by
+up to ~2.5 mV per unit ν, comparable to the 2 mV padding, so C should apply its own shift when
+masking.
