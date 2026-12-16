@@ -563,3 +563,83 @@ near-hit, cover2s: n/a.
 fig1c + Oh fig1f) until resets are found reliably. Next candidate fix: detect resets on every
 visible branch (per-column peaks, onset of new branches at the top) instead of one tracked path.
 Also open: some real maps may genuinely show fewer large resets than IPT; cannot separate yet.
+
+---
+
+### B-15 · 2026-12-16 · Multi-branch reset detection: finds missed resets, but unstable on real data
+
+**Decision.** Add `find_branches` and `find_resets(method="branches")`: link every per-column
+peak into branches (slide-down window per unit ν, so it works on 75- and 500-column maps), and
+call a reset wherever a branch appears more than 15 mV above an existing one (position =
+midpoint of onset and the replaced branch's fade, as in B-5). **Opt-in only; the default stays
+`method="track"`.** Not adopted, because on real data the result depends strongly on thresholds
+and there is no ground truth to pick them.
+
+**Why / alternatives.** B-14 pointed at the single tracked path as the reason real maps give few
+resets. Multi-branch detection tests that. Alternatives not yet tried: tuning thresholds on the
+synthetic benchmark (objective, but synthetic noise is not real noise); requiring each new
+branch to be bright relative to the column; a curvature (second-derivative) map instead of raw
+peaks.
+
+**If wrong.** If the thresholds are picked by eye on real maps, Task 1/3 statements about reset
+positions would reflect the choice of threshold, not the data.
+
+**Run.** `./.venv/bin/python scripts/b_real_branch_sweep.py` (deterministic). Spot checks
+inline: clean synthetic jump → reset at ν = 0.000; pseudo seed 7002, track vs branches:
+−2.42, −1.11, 0.00, 1.16, 2.37 vs −3.11, −1.11, 0.00, 1.16, 2.37.
+
+**Numbers.** Resets found on the real panels (wong / oh / choi) by setting (prominence, min
+branch length in ν): (0.1, 0.15) → 12 / 23 / 16; (0.2, 0.3) → 10 / 14 / 7;
+(0.3, 0.3) → 7 / 9 / 6; (0.3, 0.5) → 3 / 7 / 5. Single-path tracker for comparison: 2 / 3 / 3.
+The visible ν ≈ 0 reset on wong2020 (missed by the tracker, B-11) appears at −0.07, 0.0 or
+0.3 depending on the setting. Synthetic paired benchmark: *not measured* yet.
+
+**Breaks / Task 3.**
+- The count moves from 3 to 23 across reasonable settings: real maps contain many short, weak
+  peak chains that qualify as "a branch appearing above another". Without a ground truth this
+  cannot be tuned honestly on the real maps themselves.
+- On pseudo seed 7002 one reset moved (−2.42 → −3.11), so do-no-harm on synthetic is not shown.
+- A's same-device lever-arm test (Wong fig1c + Oh fig1f) stays blocked.
+
+---
+
+### B-16 · 2026-12-16 · Residuals of C's best matches per real panel ("which features the fit misses")
+
+**Decision.** B owns the per-sample "which features does the fit miss" column (A's ask). For
+each real panel, compare the features of the map with the features of C's best-match cascade,
+both through the identical `prepare_real` → `features()` pipeline, and report data − theory
+for pinned-window widths/centres, reset positions and branch energies, under **both** axis
+choices C offered (fitted + de-shifted, and authors' calibration). Output:
+`docs/b_fit_residuals.csv`.
+
+**Why / alternatives.** Reporting both axis choices shows which residuals are robust and which
+come from the axes. Alternative: fitted axes only (what the fit saw) — rejected because
+`gamma_tip` sits at its ±2.5 bound on 3 of 5 STM panels (C, A: misspecification), so the
+de-shift itself may create the residual.
+
+**If wrong.** With 0–3 matched resets per panel, reset and branch-energy residuals rest on one
+or two features each; any claim from them is anecdotal.
+
+**Run.** `git show origin/c/inference:docs/c_real_matches.csv > /tmp/c_real_matches_dd36d28.csv`
+then `./.venv/bin/python scripts/b_fit_residuals.py --matches /tmp/c_real_matches_dd36d28.csv
+--out docs/b_fit_residuals.csv`. C's table at `c/inference` @ `dd36d28`, 'pinned' rows,
+C's `cascade` column (for choi2021 that is the top-1 mode th1.08_eps10, not the box estimate).
+Match radius 0.3 in ν. Deterministic.
+
+**Numbers.** Pinned-window width, median data − theory (matched/data windows), fitted | authors:
+wong fig1c_low_res **+1.75** (1/2) | **−0.32** (3/4); wong fig1c_high_res +0.24 (2/2) | +0.12
+(3/3); wong fig3a +0.41 (4/4) | +0.14 (4/4); oh fig1c **−0.69** (3/4) | **+0.94** (3/4); choi
+fig4a −0.05 (3/4) | +0.46 (4/7). Data wider than theory in 7 of 10; sign flips with the axis
+choice on 2 of 5 panels. Resets matched: 0–3 per panel (fitted axes: 0 on wong low_res, wong
+high_res, choi). Bottom-energy difference at matched resets negative in 6 of 9 (−20 … +10 mV).
+zhang2026 fig1b (planar tunnelling, not STM): no windows found, 1 reset (shift +0.07).
+near-hit, cover2s: n/a.
+
+**Breaks / Task 3.**
+- **Axis choice dominates on 2 of 5 STM panels** (oh2021: −0.69 vs +0.94; wong low_res: +1.75
+  vs −0.32). Those panels' residuals cannot be attributed to the cascade model until the axes
+  are settled; this is itself worth reporting as a finding about `gamma_tip` misspecification.
+- The robust part, both axes agreeing: wong fig1c_high_res and wong fig3a windows are wider
+  in the data than in the best match (+0.12…+0.41), in line with B-13 and the organisers' note
+  that IPT narrows windows.
+- Reset residuals inherit B-11/B-14/B-15: too few resets detected on real maps to say much.

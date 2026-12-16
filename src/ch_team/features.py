@@ -107,8 +107,90 @@ def _follow(didv, bias, col, energy, step, lo, hi):
     return col, energy
 
 
-def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
+def find_branches(didv, bias, nu, slide_rate=100.0, tol=3.0, max_gap_nu=0.06, min_len_nu=0.15):
+    """Every visible branch, not just one tracked path (log B-15).
+
+    Per column, all peaks (_peaks). Peaks are linked into branches column by column: a branch at
+    energy E continues to a peak in the next column within [E - slide_rate*dnu - tol, E + tol]
+    (branches slide down as nu grows; tol absorbs jitter). Nearest-first, each peak used once.
+    A branch may skip columns up to max_gap_nu; branches shorter than min_len_nu are dropped.
+    Rates are per unit nu, so the same settings work on 75-column and 500-column maps.
+    Returns a list of dicts: cols (int array), energies (mV array), start/end column.
+    """
+    didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
+    n = didv.shape[1]
+    peaks = [bias[_peaks(didv[:, j])] for j in range(n)]
+    active, done = [], []                       # each: dict(cols=[...], e=[...])
+    for j in range(n):
+        dnu = nu[j] - nu[j - 1] if j else 0.0
+        free = list(peaks[j])
+        # longest-running branches pick first, then nearest peak in their window
+        for br in sorted(active, key=lambda b: -len(b["cols"])):
+            gap = nu[j] - nu[br["cols"][-1]]
+            lo = br["e"][-1] - slide_rate * gap - tol
+            hi = br["e"][-1] + tol
+            cand = [x for x in free if lo <= x <= hi]
+            if cand:
+                x = min(cand, key=lambda v: abs(v - br["e"][-1]))
+                br["cols"].append(j); br["e"].append(x); free.remove(x)
+        still = []
+        for br in active:
+            if br["cols"][-1] == j or nu[j] - nu[br["cols"][-1]] <= max_gap_nu:
+                still.append(br)
+            else:
+                done.append(br)
+        active = still + [dict(cols=[j], e=[x]) for x in free]
+    done += active
+    out = []
+    for br in done:
+        c = np.array(br["cols"])
+        if nu[c[-1]] - nu[c[0]] >= min_len_nu:
+            out.append(dict(cols=c, energies=np.array(br["e"]), start=int(c[0]), end=int(c[-1])))
+    return sorted(out, key=lambda b: b["start"])
+
+
+def _resets_from_branches(didv, bias, nu, min_jump=15.0, max_overlap_nu=0.8, merge_nu=0.1, **kw):
+    """Reset = a branch appears ABOVE an existing branch by more than min_jump (log B-15).
+    Paired with the branch below it that fades closest; position = midpoint of onset and fade
+    (same rule as B-5). Unpaired onsets use the onset alone."""
+    nu = np.asarray(nu, float)
+    brs = find_branches(didv, bias, nu, **kw)
+    out = []
+    for b in brs:
+        s, es = b["start"], b["energies"][0]
+        if s == 0:
+            continue                                            # starts at the map edge
+        below = [o for o in brs if o is not b and o["start"] < s <= o["end"] + 1]
+        below = [o for o in below if es - o["energies"][np.searchsorted(o["cols"], s, side="right") - 1] > min_jump]
+        if not below:
+            continue
+        # the branch being replaced: the one that fades closest after the onset
+        old = min(below, key=lambda o: abs(nu[o["end"]] - nu[s]))
+        f = old["end"]
+        e_old_at_s = old["energies"][np.searchsorted(old["cols"], s, side="right") - 1]
+        paired = nu[f] - nu[s] <= max_overlap_nu
+        pos = (nu[s] + nu[f]) / 2 if paired else nu[s]
+        out.append(dict(nu=pos, onset_nu=nu[s], fade_nu=nu[f] if paired else np.nan,
+                        width=nu[f] - nu[s] if paired else np.nan, jump_mV=es - e_old_at_s,
+                        top_mV=es, bottom_mV=old["energies"][-1] if paired else np.nan,
+                        switch_nu=np.nan, top_switch_mV=np.nan, bottom_switch_mV=np.nan))
+    out.sort(key=lambda z: z["nu"])
+    merged = []
+    for z in out:                                               # one reset per place
+        if merged and abs(z["nu"] - merged[-1]["nu"]) < merge_nu:
+            if z["jump_mV"] > merged[-1]["jump_mV"]:
+                merged[-1] = z
+        else:
+            merged.append(z)
+    return merged
+
+
+def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0, method="track"):
     """Resets: where the band jumps back up. Rule chosen in log B-5.
+
+    method="track" (default): from the single tracked band, as below.
+    method="branches" (log B-15, candidate): from every visible branch (find_branches); a reset
+    is a branch appearing above another by > min_jump. switch_* fields are NaN for this method.
 
     1. Track the band (band_energy_per_column, method="track").
     2. Every upward step > min_jump mV between columns j and j+1 is one reset.
@@ -125,6 +207,10 @@ def find_resets(didv, bias, nu, min_jump=15.0, max_slide=10.0, up_tol=3.0):
     top_switch_mV, bottom_switch_mV for comparison.
     """
     didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
+    if method == "branches":
+        return _resets_from_branches(didv, bias, nu, min_jump=min_jump)
+    if method != "track":
+        raise ValueError(f"unknown method {method!r}")
     e = band_energy_per_column(didv, bias)
     out = []
     for j in np.where(np.diff(e) > min_jump)[0]:
