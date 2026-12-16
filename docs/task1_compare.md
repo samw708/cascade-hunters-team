@@ -117,7 +117,7 @@ is kept; on Wong fig3a strained QMC beats the whole 86-cascade IPT library (r* 0
 full map, refit axes) — not like-for-like: QMC and IPT templates go through different processing
 and fit settings, and under other settings the same comparison gave 0.48 (see
 `docs/task3_explore.md` §5). Strain does not explain the wider real windows: D's
-`strain_control()` finds 0.15 % strain *narrows* windows (−0.35 / −0.28 / −0.15 ν,
+`strain_control()` finds 0.15 % strain + relaxation (QMC #3 vs #2) *narrows* windows (−0.35 / −0.28 / −0.15 ν,
 `docs/task3_explore.md`). Of the candidates checked, only IPT's own bias vs QMC (D's comparison)
 goes in the widening direction.
 
@@ -135,6 +135,11 @@ goes in the widening direction.
   are robust to this on the ±40 mV fits; reset residuals are not tested for it.
 - **Theory is IPT only here.** The IPT-vs-QMC comparison (the direct test of "IPT narrows windows
   / moves resets earlier") is D's.
+- **Gate resolution.** Window positions and widths depend on the gate step even within one
+  cooldown: Wong fig1c_low_res (1.0 V steps) merges high_res's (0.15 V) two windows into one and
+  finds one at −26.5 V that high_res does not (A's log entry 46, from B-27's extraction). The Wong
+  width above comes from low_res, one more reason it is not claimed. The Oh result uses a single
+  panel, so it is not tested against resolution.
 - **Thresholds were set on IPT renders** (15 mV jump, ±5 mV window), which may not suit real
   morphology.
 
