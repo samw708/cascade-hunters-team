@@ -3,7 +3,8 @@
 Task 3 is judged on the argument, not the numbers. The four things the organisers say they
 look for, so build the writeup around them:
   1. which cascade features drive the fit (B's parts dict);
-  2. consistency - Wong 2020 and Oh 2021 are the same device and must land at the same point;
+  2. consistency - the organisers pair Wong 2020 and Oh 2021 as one device, but Oh's Methods says
+     its Device B is Wong's Device A; the bundled oh2021/fig1c is Oh Device A, a different stack;
   3. solver bias - IPT narrows the pinned windows and moves the resets earlier, so check
      against theory/qmc before reading eps off any fit;
   4. the fit reproduces from the spectra alone (hence the public repo).
@@ -30,7 +31,7 @@ from functools import lru_cache
 import numpy as np
 import cascade_hunters as ch
 
-SAME_DEVICE = ("wong2020", "oh2021")     # consistency check for task 3
+SAME_DEVICE = ("wong2020", "oh2021")     # organisers' premise; NOT the same stack (see DEVICE_A)
 DIFFERENT_OBSERVABLE = ("xiao2026", "yu2022", "hu2025")
 FITTED = ("wong2020", "oh2021", "choi2021natphys", "zhang2026")
 
@@ -42,14 +43,22 @@ REFUSED = {
               "a compressibility proxy, not dI/dV (its meta.json says so)",
 }
 
-# Both papers call their sample "Device A". Values below are read from each panel_meta (checked
-# 2026-12-15; Owner C reported the same numbers independently). They differ in every column, so the
-# same-device premise is a hypothesis to test, not an assumption. Angles are post-fit checks only.
+# Both papers call their sample "Device A", but they are DIFFERENT stacks. Oh 2021 Methods
+# (arXiv:2109.13944): "Device B is Device A from Ref. 20 [Wong 2020]". So the bundled oh2021/fig1c
+# is Oh Device A (1.13 deg, 0.4 % heterostrain), while Wong Device A (1.06 deg, 0.1 % strain per
+# Oh 2021) is Oh Device B, which the bundle does not convert. The wong2020 low_res vs high_res pair
+# is therefore our only true intra-device control; wong vs oh is a cross-device comparison.
+# Angle / V per nu / T / Oh strain are read from panel_meta (checked 2026-12-15); Wong's 0.1 % is
+# from Oh 2021, not the bundle (wong2020 meta.json states no strain). Angles are post-fit checks only.
+DEVICE_A_CITATION = ('Oh et al. 2021, Methods (arXiv:2109.13944): "Device B is Device A from Ref. 20" '
+                     "(Ref. 20 = Wong et al. 2020)")
 DEVICE_A = {
     "wong2020": dict(panel="fig1c_low_res", reported_theta_deg=1.06, V_per_nu=9.48, T_K=6.0,
-                     heterostrain_percent=None),
+                     heterostrain_percent=0.1, heterostrain_source="Oh 2021 (its Device B)",
+                     same_stack_as="oh2021 Device B (not in the bundle)"),
     "oh2021": dict(panel="fig1c", reported_theta_deg=1.13, V_per_nu=12.12, T_K=0.25,
-                   heterostrain_percent=0.4),
+                   heterostrain_percent=0.4, heterostrain_source="oh2021 panel_meta",
+                   same_stack_as=None),
 }
 # Owner C's real-data list (wong2020, oh2021, choi2021natphys, zhang2026) matches FITTED, and C
 # also leaves hu2025 / xiao2026 / yu2022 out - agreed independently (D-021).
@@ -66,10 +75,13 @@ CAVEATS = {
             "are not, so electron- and hole-side panels of one device can fit differently."],
     "wong2020": ["Fig. 1 (Device A, reported 1.06 deg) and Fig. 3 (Device B, 1.05 deg, 0.2 % "
                  "heterostrain) are different devices."],
-    "oh2021": ["Reported 1.13 deg is outside the IPT grid (1.00-1.10 deg) and params.py refuses to "
-               "build solver inputs there; 0.4 % heterostrain.",
-               "Also labelled 'Device A' like wong2020 Fig. 1, but 12.12 vs 9.48 V per nu and 0.25 vs "
-               "~6 K: see DEVICE_A.",
+    "oh2021": ["Reported 1.13 deg is outside the shipped IPT grid (1.00-1.10 deg) and params.py refuses "
+               "to build solver inputs there; 0.4 % heterostrain. D-025 adds off-grid 11.6 K sweeps at "
+               "1.12/1.14/1.16 deg (eps 6, 8) from validated Calugaru table rows to bracket it.",
+               "Not the same stack as wong2020 Fig. 1: Oh 2021 Methods (arXiv:2109.13944) says "
+               "'Device B is Device A from Ref. 20 [Wong 2020]', so the bundled fig1c is Oh Device A "
+               "(1.13 deg, 0.4 % strain) and Wong Device A (1.06 deg, 0.1 %) is Oh Device B, not "
+               "converted in the bundle. wong vs oh is cross-device, not a same-device check.",
                "dI/dV is in arbitrary units (~30x below the paper's nS scale)."],
     "choi2021natphys": ["Fig. 4a is measured on an AB site, not the AA site where the flat-band "
                         "f weight (and the IPT local spectrum) is concentrated.",
@@ -702,11 +714,12 @@ def fit_experiment(name, key=None, bias=None, backend=None):
 
 
 CONSISTENCY_PAIRS = (
-    ("wong2020", "fig1c_low_res", "oh2021", "fig1c", "cross-paper 'Device A'"),
-    ("wong2020", "fig1c_high_res", "oh2021", "fig1c", "cross-paper 'Device A'"),
+    ("wong2020", "fig1c_low_res", "oh2021", "fig1c", "cross-device (Wong A vs Oh A)"),
+    ("wong2020", "fig1c_high_res", "oh2021", "fig1c", "cross-device (Wong A vs Oh A)"),
     ("wong2020", "fig1c_low_res", "wong2020", "fig1c_high_res", "intra-device (same figure)"),
 )
-INTRA_NOTE = ("wong2020 fig1c_low_res and fig1c_high_res are the same device, tip position and figure. "
+INTRA_NOTE = ("wong2020 fig1c_low_res and fig1c_high_res are the same device, tip position and figure: "
+              "the only true intra-device control in the bundle. "
               "high_res covers only the hole side (V_g -40..+2.6 V) while IPT is exactly particle-hole "
               "symmetric, so any electron-hole asymmetry in the device biases the high_res fit. A "
               "theta gap here is a lower bound on the fit's own systematic error, not a device effect.")
@@ -717,8 +730,8 @@ def consistency_check(bias=None, backend=None):
 
     Reports theta, eps and w0/w1 separately (one boolean would be dominated by eps, which is
     refused as biased anyway). The intra-device Wong pair calibrates how far the same device can
-    drift between panels; the cross-paper pairs test the 'Device A' hypothesis, which the metadata
-    do NOT confirm (1.06 vs 1.13 deg, Oh with 0.4 % strain), so disagreement is a finding.
+    drift between panels. The cross-paper pairs compare two different stacks (Oh 2021 Methods:
+    "Device B is Device A from Ref. 20"), so they test the organisers' premise, not reproducibility.
     """
     bias = qmc_bias() if bias is None else bias
     cache = {}
@@ -749,6 +762,10 @@ def consistency_check(bias=None, backend=None):
                           summary=", ".join(f"{k} {'consistent' if v['consistent'] else 'inconsistent'}"
                                             for k, v in per.items()))
     return dict(pairs=pairs, device_a=DEVICE_A, intra_device_note=INTRA_NOTE,
-                metadata_note='both papers say "Device A", but the metadata differ: 1.06 vs 1.13 deg, '
-                "9.48 vs 12.12 V per nu, ~6 K vs 0.25 K, no strain stated vs 0.4 % heterostrain. "
-                "The same-device claim is not confirmed; an 'inconsistent' result may be a finding.")
+                device_a_citation=DEVICE_A_CITATION,
+                metadata_note='both papers say "Device A", but Oh 2021 Methods (arXiv:2109.13944) states '
+                '"Device B is Device A from Ref. 20 [Wong 2020]". The bundled oh2021/fig1c is Oh Device A '
+                "(1.13 deg, 0.4 % heterostrain, 12.12 V per nu, 0.25 K); Wong Device A (1.06 deg, 0.1 % "
+                "strain, 9.48 V per nu, ~6 K) is Oh Device B, not converted in the bundle. The wong vs oh "
+                "pairs are cross-device; wong2020 fig1c_low_res vs fig1c_high_res is the true "
+                "intra-device control.")

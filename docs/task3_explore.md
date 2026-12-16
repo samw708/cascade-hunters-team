@@ -17,7 +17,7 @@ the upstream `omniscale-ai/cascade-hunters` README, section *Explore* (also ship
 | # | Criterion | Where we answer it |
 |---|---|---|
 | J1 | Which cascade features drive the fit: widths of the pinned windows, reset positions, branch energies | §5 |
-| J2 | Consistency: two measurements of the same device (Wong 2020 and Oh 2021) should land at the same point | §4 |
+| J2 | Consistency: two measurements of the same device (Wong 2020 and Oh 2021) should land at the same point | §4 (Oh's Methods: the bundled Oh panel is a different stack) |
 | J3 | Solver bias: IPT makes the pinned windows narrower and the resets earlier, so check against the QMC reference before reading ε off a fit | §2 (measured), §3 (applied) |
 | J4 | The code reproduces the fit from the spectra (public repository) | §0, plus blind-fit rules in §3 |
 
@@ -115,10 +115,12 @@ Shared by all panels (`CAVEATS["all"]`):
 
 Per dataset:
 
-- **wong2020:** Fig. 1 is Device A (1.06°); Fig. 3 is Device B (1.05°, 0.2 % heterostrain).
-- **oh2021:** the reported 1.13° is outside the 1.00–1.10° grid, and `params.py` refuses to build
-  solver inputs there; the sample has 0.4 % heterostrain. It's also called "Device A", but with
-  12.12 vs 9.48 V/ν and 0.25 vs ~6 K. dI/dV is in arbitrary units.
+- **wong2020:** Fig. 1 is Device A (1.06°; 0.1 % strain per Oh 2021, where it is Device B);
+  Fig. 3 is Device B (1.05°, 0.2 % heterostrain).
+- **oh2021:** the reported 1.13° is outside the shipped 1.00–1.10° grid, and `params.py` refuses to
+  build solver inputs there (D-025 adds off-grid 11.6 K sweeps at 1.12/1.14/1.16°, ε 6 and 8, from
+  validated Călugăru table rows, to bracket it); the sample has 0.4 % heterostrain. It's also called "Device A", but it is
+  **not** Wong's Device A (§4.1). dI/dV is in arbitrary units.
 - **choi2021natphys:** measured on an AB site, while the flat-band f weight (and IPT's local
   spectrum) sits on AA. TBG on WSe2 adds proximity spin–orbit coupling. 0.4 K. Graphite gate, with
   the screening length unknown. Lock-in Y channel (r = 0.76 with numerical dI/dV; X: 0.49).
@@ -144,6 +146,10 @@ strain, symmetric phase. Its interaction strengths (U = 57.95, W1 = 44.03, J = 1
 between `th1.04_xi10_eps6` and `th1.06_xi10_eps6`, so we treat it as θ ≈ 1.05°, ε = 6,
 w0/w1 = 0.8 (D-021). The other 9 QMC files differ in model, temperature, strain, phase or
 observable (`NOT_COMPARABLE`).
+
+Prior work: Călugăru et al. (arXiv:2509.18256) compare IPT with QMC on μ(ν) and find them up to
+10 meV apart at ν ≈ 0.6–0.9, with IPT "more Mott-like" and its gaps shifted off the integers; they
+do not quantify the pinned-window or reset bias, which is what the table below measures.
 
 Pinning rule, from the organisers' `lorenzo_compare.py`: the peak of A_f + A_c within |ω| ≤ 60 meV
 sits within `thr` of zero. Window edges go halfway between pinned and unpinned points.
@@ -184,10 +190,18 @@ Same model, 11.6 K, symmetric phase; only strain differs (`strain_control()`).
 | 1 | 0.83 | 0.55 | −0.28 | −0.08 | −0.42 / −0.11 |
 | 2 | 0.75 | 0.60 | −0.15 | −0.08 | −0.35 / −0.10 |
 
-Strain of 0.15 % shrinks the windows and moves the resets earlier, **with the same sign and the
-same size as IPT's solver bias.** So narrow windows in real data, which are often strained (Wong
-Device B 0.2 %, Oh 0.4 %), can't be blamed on the solver alone, and the two effects can't be
-separated from the windows. Assumption: the QMC README doesn't restate θ or ε for #3. If those
+Strain of 0.15 % shrinks the |ω| < 4 meV windows and moves the resets earlier, **with the same
+sign and the same size as IPT's solver bias.** So narrow windows in real data, which are often
+strained (Wong Device A 0.1 %, Wong Device B 0.2 %, Oh 0.4 %), can't be blamed on the solver
+alone, and the two effects can't be separated from the windows.
+
+**Guard: strain does not explain wider real windows.** The tension runs the other way too. Strain
+*narrows* the pinned windows, the same direction as IPT's bias, so it cannot be the reason real
+maps show windows wider than IPT's. Yet strained QMC #3 correlates *better* with the full real maps
+than unstrained QMC #2 does. That gain comes from finite-bias, strain-split features (~±10 meV),
+not from the zero-bias windows. (The full-map correlation is a teammate's check, not re-computed on
+this branch.) We therefore claim only that strain and solver bias are degenerate in the window
+widths; we do **not** claim strain accounts for any window being wider than IPT predicts. Assumption: the QMC README doesn't restate θ or ε for #3. If those
 differ from #2 as well, this control mixes effects.
 
 ### 2.3 What a grid matcher does with a QMC-like spectrum
@@ -258,6 +272,14 @@ closer to Wong. That's weak evidence. It says nothing about 0.2–0.4 K ordered-
 (Oh, Choi, Zhang): IPT has no ordered phase, and 0.25 K is below its frequency step. Temperature is
 **not** used as a correction term.
 
+**Synthesis, kept to what each piece shows.** Symmetric-phase IPT barely changes between 11.6 and
+6 K (above). The real maps go the other way: across devices measured at 2–20 K they fit the IPT
+grid *worse* as T drops (teammate's cross-dataset check, not re-computed here). Both facts together
+point at physics IPT does not contain. The candidate is the ordered phase that CT-QMC finds at
+5.8 K (`cascade_plot_5`, K-IVC / VP), not thermal smearing. This does **not** mean 11.6 K is the
+optimal temperature for Choi (0.4 K) or any other sample. It means the symmetric-phase grid misses
+low-T physics at every temperature we can run.
+
 ### 2.5 What §2 means for the fits
 
 | Effect on pinned windows | Size (Δwidth, k = 0..2) | Sign | Can the grid absorb it? |
@@ -317,38 +339,45 @@ the authors' angle lying outside the grid, whatever θ the fit returns.
 
 ## 4. Consistency: intra-device control and "Device A" (J2)
 
-### 4.1 The premise is not confirmed by the metadata
+### 4.1 The premise fails: the bundled Oh panel is a different stack
 
-| | wong2020 fig1c | oh2021 fig1c |
+Oh et al. 2021, Methods (arXiv:2109.13944): *"Device B is Device A from Ref. 20"*, where Ref. 20
+is Wong et al. 2020. Wong's Device A is therefore **Oh's Device B**, which the bundle does not
+convert. The supplied `oh2021/fig1c` is **Oh's Device A**, a different stack.
+
+| | wong2020 fig1c (Wong Device A = Oh Device B) | oh2021 fig1c (Oh Device A) |
 |---|---|---|
-| label | "Device A" | "Device A" |
+| label in its own paper | "Device A" | "Device A" |
 | reported angle (post-fit only) | 1.06° | 1.13° (outside the grid) |
 | V per ν | 9.48 | 12.12 |
 | T | ~6 K | 0.25 K |
-| heterostrain | not stated | 0.4 % |
+| heterostrain | 0.1 % (from Oh 2021; Wong's meta states none) | 0.4 % |
 
-The same-device claim is a hypothesis to test. If the fits disagree, that's a finding, not a
-failure.
+The metadata differ in every column because these are two devices. `consistency_check()` still
+runs the wong-vs-oh pairs, labelled *cross-device*. They test the organisers' premise, not
+reproducibility. Our true intra-device control is **wong2020 `fig1c_low_res` vs `fig1c_high_res`**
+(§4.2). Any cross-device "consistent" θ is a coincidence of two similar angles (1.06° vs 1.13°), not
+evidence of a same-device fit.
 
 ### 4.2 Intra-device control: wong low_res vs high_res
 
-Same device, same tip position, same figure. high_res covers only the hole side (ν −4.29…+0.20),
+The only true intra-device pair in the bundle: same device, same tip position, same figure. high_res covers only the hole side (ν −4.29…+0.20),
 and IPT is exactly particle–hole symmetric. Any θ gap between the two panels is therefore a lower
-bound on the fit's own systematic error. The cross-paper comparison in §4.3 is only meaningful
+bound on the fit's own systematic error. The cross-device comparison in §4.3 is only meaningful
 beyond that floor.
 
 | Pair | Δθ | θ consistent (±0.02°) | Δε | Δw0/w1 |
 |---|---|---|---|---|
 | wong low_res vs high_res | `[pending post-merge C/B run]` | | `[pending]` (ε refused) | `[pending]` (w0/w1 refused) |
 
-### 4.3 Cross-paper pairs
+### 4.3 Cross-device pairs (Wong Device A vs Oh Device A)
 
 | Pair | Δθ | θ consistent | Δε | Δw0/w1 |
 |---|---|---|---|---|
 | wong low_res vs oh fig1c | `[pending post-merge C/B run]` | | (ε refused: uninformative) | |
 | wong high_res vs oh fig1c | `[pending post-merge C/B run]` | | (ε refused: uninformative) | |
 
-Interpretation rule, fixed before seeing results: the cross-paper pairs count as *consistent in θ*
+Interpretation rule, fixed before seeing results: the cross-device pairs count as *consistent in θ*
 only if their |Δθ| is at most the intra-device |Δθ| plus 0.02°. ε and w0/w1 agreements are
 reported but carry no weight, since both are refused.
 

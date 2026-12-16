@@ -15,8 +15,8 @@ Only C reports dev-set scores (D-010), so there are none here.
 
 ```bash
 ./scripts/setup.sh                              # Python 3.12 venv + dataset (~300 MB)
-./.venv/bin/python -m pytest -q                 # expect: 57 passed
-python3 scripts/decisions_gate.py               # expect: decisions gate: ok (24 entries)
+./.venv/bin/python -m pytest -q                 # expect: 58 passed
+python3 scripts/decisions_gate.py               # expect: decisions gate: ok (25 entries)
 ```
 
 ```python
@@ -27,7 +27,7 @@ b["delta_width"], b["delta_reset"]     # IPT minus QMC, per window
 b["censored"], b["scope"]              # True; single-point calibration note
 fit_experiment("wong2020", bias=b)     # free + pinned fits; "pending" until C's code is merged
 fit_experiment("hu2025")               # status "refused": different observable
-consistency_check(b)["metadata_note"]  # Device A mismatch
+consistency_check(b)["metadata_note"]  # Wong Device A = Oh Device B (Oh 2021 Methods)
 ```
 
 ---
@@ -101,6 +101,10 @@ Both Wong 2020 Fig. 1 and Oh 2021 call their sample "Device A". The metadata dis
 | gate volts per unit filling | 9.48 | 12.12 |
 | temperature | ~6 K | 0.25 K |
 | heterostrain | not stated | 0.4 % |
+
+> **Resolved in section 11:** Oh 2021 Methods (arXiv:2109.13944) says "Device B is Device A from
+> Ref. 20 [Wong 2020]". The bundled oh2021/fig1c is Oh Device A, a different stack from Wong Device A
+> (1.06°, 0.1 % strain, which is Oh Device B, not in the bundle).
 
 ### The solver
 We read `tbg-ipt` in a throwaway clone. Nothing was installed or run.
@@ -284,7 +288,8 @@ where C's pinned Wong fit lands.
 - **θ > 1.10° is blocked.** `params.py` refuses it, so oh2021's reported 1.13° can only come out
   at the grid edge (1.08° on the w0/w1 = 0.7 slice, 1.10° on 0.8 and 0.9).
 - **"Device A" isn't confirmed as one device.** wong2020 and oh2021 differ in angle, lever arm,
-  temperature and strain. If their fits disagree, we report that as a finding.
+  temperature and strain. If their fits disagree, we report that as a finding. *(Section 11: they
+  are different stacks, per Oh 2021 Methods.)*
 - **No strain or ordered phases in IPT.** This affects wong2020 Fig. 3 (0.2 %) and oh2021 (0.4 %).
 - **No usable real-data error bars yet.** C's sigmas are ignored (D-022) until a calibrated
   solver-bias term exists.
@@ -506,3 +511,72 @@ re-run once C's `infer` is on this branch or `main`.
 ./.venv/bin/python -m pytest -q                  # 57 passed
 python3 scripts/decisions_gate.py                # decisions gate: ok (24 entries)
 ```
+
+---
+
+## 11. Device A citation, strain guard, temperature scope (16 Dec 2026)
+
+Samuel confirmed the citation that settles the "Device A" question. Oh 2021 Methods
+(arXiv:2109.13944): *"Device B is Device A from Ref. 20 [Wong 2020]"*.
+
+| Change | Where |
+|---|---|
+| `DEVICE_A`: Wong 0.1 % strain (source: Oh 2021, its Device B), `same_stack_as`, new `DEVICE_A_CITATION` | `realdata.py` |
+| `CAVEATS["oh2021"]`: the bundled fig1c is Oh Device A (1.13°, 0.4 %), not Wong Device A | `realdata.py` |
+| `consistency_check()`: `metadata_note` quotes Oh's Methods; wong-vs-oh pairs relabelled *cross-device*; wong low_res vs high_res is the true intra-device control; returns `device_a_citation` | `realdata.py` |
+| New `test_device_a_citation_wong_a_is_oh_b`; cross pair `kind` asserted *cross-device* | `tests/test_realdata.py` |
+| §4.1 rewritten (different stacks), §4.2/§4.3 relabelled | `docs/task3_explore.md` |
+| §2.1: Călugăru et al. (arXiv:2509.18256) IPT vs QMC μ(ν), up to 10 meV at ν ≈ 0.6–0.9; window/reset bias not quantified there | `docs/task3_explore.md` |
+| §2.2: strain guard. 0.15 % strain *narrows* windows (same direction as IPT); strained QMC fits full maps better via ~±10 meV strain-split features; no claim that strain explains wider real windows | `docs/task3_explore.md` |
+| §2.4: temperature synthesis. IPT barely moves between 11.6 and 6 K; real maps fit worse as T drops (2–20 K); the missing piece is the 5.8 K QMC ordered phase; no claim that 11.6 K is optimal on Choi | `docs/task3_explore.md` |
+
+The §2.2 full-map correlation and the §2.4 cross-dataset temperature trend are Samuel's checks.
+They are marked in the writeup as not re-computed on this branch.
+
+---
+
+## 12. Off-grid parameters and 11.6 K sweeps at 1.12–1.16° (16 Dec 2026, D-025)
+
+**Parameters.** `vendor/tbg-ipt` has no Călugăru table, only references to it. The arXiv e-print
+of 2303.03429 ships the tables as `tables_for_arxiv_2.pdf` (92 pages, two per angle, θ =
+0.70–1.60° in 0.02° steps), so 1.12/1.14/1.16° are table nodes and need no interpolation. All
+downloads stay in `/tmp/calugaru2023/`. `pypdf` lives in a throwaway `/tmp` venv, not in `.venv`.
+
+```bash
+curl -sSL -o /tmp/calugaru2023/eprint.bin https://arxiv.org/e-print/2303.03429
+tar -xzf /tmp/calugaru2023/eprint.bin -C /tmp/calugaru2023/src
+/tmp/calugaru_venv/bin/python -I scripts/build_offgrid_params.py extract \
+    /tmp/calugaru2023/src/tables_for_arxiv_2.pdf --out /tmp/calugaru2023/rows_w0.8_xi10.json
+# extracted 46 angles (0.70..1.60)   <- caption θ == page-index θ on every pair
+./.venv/bin/python scripts/build_offgrid_params.py build /tmp/calugaru2023/rows_w0.8_xi10.json \
+    --theta 1.12 1.14 1.16 --eps 6 8 --outdir runs
+#   th1.06_xi10_eps6: 16 thf values, max |diff| = 0.000e+00; 25 other values, max |diff| = 0.000e+00 -> PASS
+#   th1.10_xi10_eps6: 16 thf values, max |diff| = 0.000e+00; 25 other values, max |diff| = 0.000e+00 -> PASS
+```
+The shipped ε = 8 files (`th1.06/th1.10_xi10_eps8`) also reproduce with max |diff| = 0.
+
+| θ | ε | GAMMA | M | VSTAR | VSTARP | VSTARPP | LAM_AM | U | U2 | W1 | W3 | J | KDH | V | WAV |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1.12 | 6 | −35.019 | −4.843 | −4505 | 1686 | −24.5 | 0.351 | 59.04 | 2.68 | 50.87 | 55.70 | 18.15 | 4.54 | 54.987 | 53.285 |
+| 1.12 | 8 | | | | | | | 44.28 | 2.01 | 38.153 | 41.775 | 13.613 | 3.405 | 41.240 | 39.964 |
+| 1.14 | 6 | −38.037 | −7.422 | −4554 | 1702 | −21.7 | 0.353 | 59.47 | 2.83 | 52.90 | 57.40 | 18.67 | 4.45 | 56.968 | 55.150 |
+| 1.14 | 8 | | | | | | | 44.603 | 2.123 | 39.675 | 43.05 | 14.003 | 3.338 | 42.726 | 41.363 |
+| 1.16 | 6 | −41.087 | −10.054 | −4599 | 1717 | −18.8 | 0.355 | 59.90 | 2.99 | 54.96 | 59.15 | 19.18 | 4.37 | 58.985 | 57.055 |
+| 1.16 | 8 | | | | | | | 44.925 | 2.243 | 41.22 | 44.363 | 14.385 | 3.278 | 44.238 | 42.791 |
+
+(ε = 8 rows share the single-particle values of ε = 6. XI = 100 Å throughout.)
+
+**Smoke test** (θ 1.12°, ε 6, ν = 0.5, 11.6 K, `--maxit 200`): converged in 78 iterations, 10.3 s
+wall (M1, `IPT_NPROC=8`); file records `T = 11.6`, `terms = [lmf]`, `THETA = 1.12`.
+
+**Sweeps.** Settings copied from `tbg-ipt/scripts/grid_2026-12-11.sh` (`IPT_TERMS=lmf`, T = 11.6,
+ν 0..4.0 step 0.1, ±300 meV default window, `--maxit 200`, then `src/fill.py` per folder). Queue
+script `runs/offgrid_11p6K.sh` (gitignored), priority th1.12_eps6 → th1.14_eps6 → th1.12_eps8 →
+th1.14_eps8 → th1.16_eps6 → th1.16_eps8:
+```bash
+nohup caffeinate -i runs/offgrid_11p6K.sh > runs/offgrid_11p6K.log 2>&1 &
+# caffeinate PID 77748, bash PID 77746; first 8 fillings of th1.12_eps6 converged, 0 NOT conv
+grep -E "^===|NOT conv|filled|still" runs/offgrid_11p6K.log    # progress
+```
+Results are pending; they go in a later section once the queue finishes. No 2 K runs (D-025 (4)).
+

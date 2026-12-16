@@ -315,6 +315,21 @@ def test_consistency_check_pairs_and_per_parameter():
     assert cross["per_parameter"]["eps"]["consistent"] is False and cross["per_parameter"]["eps"]["note"]
     assert set(cross["per_parameter"]) == {"theta", "eps", "w0w1"} and "status" not in cross
     assert len(out["pairs"]) == 3 and "hole side" in out["intra_device_note"]
+    assert cross["kind"].startswith("cross-device")
+
+
+def test_device_a_citation_wong_a_is_oh_b():
+    """Oh 2021 Methods (arXiv:2109.13944): 'Device B is Device A from Ref. 20 [Wong 2020]'."""
+    w, o = rd.DEVICE_A["wong2020"], rd.DEVICE_A["oh2021"]
+    assert (w["reported_theta_deg"], w["heterostrain_percent"]) == (1.06, 0.1)
+    assert (o["reported_theta_deg"], o["heterostrain_percent"]) == (1.13, 0.4)
+    assert "Device B" in w["same_stack_as"] and o["same_stack_as"] is None
+    assert "2109.13944" in rd.DEVICE_A_CITATION and "Device B is Device A" in rd.DEVICE_A_CITATION
+    assert any("2109.13944" in c and "Device B" in c for c in rd.CAVEATS["oh2021"])
+    out = rd.consistency_check(bias={"censored": True, "eps_bias": None}, backend=_FakeBackend())
+    note = out["metadata_note"]
+    assert "Device B is Device A from Ref. 20" in note and "intra-device control" in note
+    assert out["device_a_citation"] == rd.DEVICE_A_CITATION
 
 
 def test_tolerances_are_padded_consistently():

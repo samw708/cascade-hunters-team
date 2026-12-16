@@ -417,7 +417,8 @@ hid structure at 1.05°, the window numbers move by at most one IPT grid step (0
 0.30–0.42 gap. If the validation run does not reproduce the shipped cascade, every solver result is
 unusable and the T = 6 K run is not launched. If temperature turns out to matter, every task-3 fit
 against the 11.6 K grid carries an unmodelled temperature bias on top of the IPT one. Skipping
-1.12–1.14° means oh2021 stays outside the grid and its θ can only come out at the 1.10° edge. If hu2025
+1.12–1.14° means oh2021 stays outside the grid and its θ can only come out at the 1.10° edge. *(The θ ≤ 1.10° cap
+in (1) is amended by D-025.)* If hu2025
 were usable via its compressibility sawtooth, task 3 loses one sample.
 
 ---
@@ -533,3 +534,53 @@ them. Re-check when C's code lands. If 0.05 ν is tighter than the real calibrat
 free fit should be primary. If QMC #3 differs from #2 in θ or ε as well as strain (the README does
 not say), `strain_control` mixes the two. If the 2 ν zoom-in threshold is too strict, useful
 partial panels get flagged.
+
+---
+
+## D-025 — Off-grid 11.6 K sweeps at θ = 1.12, 1.14, 1.16° (ε 6, 8) from validated Călugăru table rows; still no 2 K
+*2026-12-16 · D · active*
+
+**Context.** D-021 (1) capped solver runs at θ ≤ 1.10° because `cascade_hunters.params` refuses
+θ > 1.10° and building inputs from the Călugăru tables ourselves looked like inventing them. Samuel's
+off-grid finding (`a/axis-fit` logs 31 and 33, team report 16 Dec; not re-computed on this branch)
+shows a sample beyond the top grid edge does **not** saturate at the edge: C's matcher lands it
+*inside* the grid with high confidence (synthetic Δ = +0.04° past the edge: 94 % interior, mean
+θ = 1.029° vs true 1.10°, median max_p 0.89–1.00; real Wong Ext. Data Fig. 4b at 1.21° returns
+θ = 1.02°, max_p = 0.56). So an off-grid sample like oh2021 (1.13°) cannot be diagnosed by edge
+saturation, and the grid has to extend past 1.10°. Samuel is not splitting the runs, so D runs all
+six.
+
+**Decision.** Amends D-021 (1). (1) Build IPT_PARAMS for θ = 1.12, 1.14, 1.16° at w0/w1 = 0.8,
+ξ = 10 nm, ε = 6 and 8 with `scripts/build_offgrid_params.py`. The script reads the w0/w1 = 0.8
+single-particle row and the ξ = 10 nm interaction column directly from `tables_for_arxiv_2.pdf`
+(arXiv:2303.03429 e-print). The tables step in 0.02°, so these are table nodes
+(`theta_interpolated: false`). Each page pair is anchored by its caption θ and its page index, and
+a mismatch aborts. (2) Gate: the script must reproduce every `thf` value (16 keys, 12 of them from
+the table) and every numeric `single_particle` / `interaction` / `coulomb` value of the shipped
+`th1.06_xi10_eps6` **and** `th1.10_xi10_eps6` to < 1e-4, or it writes nothing. Result: max |diff|
+= 0 on both (also 0 on the shipped ε = 8 files). (3) Run all six sweeps with the organisers' grid
+settings copied from `tbg-ipt/scripts/grid_2026-12-11.sh`: `IPT_TERMS=lmf`, T = 11.6 K, ν 0..4.0
+step 0.1, ±300 meV, `--maxit 200`, then `src/fill.py` on each folder. Order: th1.12_eps6,
+th1.14_eps6, th1.12_eps8, th1.14_eps8, th1.16_eps6, th1.16_eps8, so Oh's 1.13° bracket finishes
+first. Output goes in `runs/` (gitignored). (4) **No 2 K runs.**
+
+**Why.** (1) The parameters are not extrapolated or invented. They are the published table rows,
+run through the exact formulas of the shipped files, and the zero-difference gate on two shipped
+angles shows the extraction and formulas match what the organisers used. (3) Same settings as the
+shipped grid, `fill.py` included, so the new cascades are comparable to the 86 shipped ones and are
+not a new solver configuration. ε = 6 and 8 bracket QMC #2's ε and C's fits without spending time
+on 4 and 10. (4) D-023 found no 6 vs 11.6 K effect in the symmetric phase that the data can
+resolve. The low-T physics IPT misses is the ordered phase (QMC `cascade_plot_5`, 5.8 K), which no
+temperature setting adds to IPT. k_B · 2 K = 0.17 meV is below the solver's frequency step
+(`--dw 0.25` meV). The 6 K sweeps already lost 6–10 of 39 fillings to non-convergence, and 2 K
+would lose more.
+
+**If wrong.** If the PDF text order changes for some angle (the pypdf quirk), the caption/index
+anchor aborts rather than mislabelling; the gate only checks 1.06° and 1.10°, so a row-shift that
+affects only higher pages would pass. The per-row length checks (15 single-particle, 25 ξ
+columns) limit that. If these off-grid cascades enter a task-2 grid by accident, they break D-021's
+"86 shipped cascades only" rule for task 2; they are for task 3 (oh2021 bracket) only. If fill.py
+seeds a reset point onto the wrong branch, a window edge moves by one ν step (0.1); `fill.py` logs
+the spread to `alt/`. If ordered-phase physics dominates Oh at 0.25 K, an interior θ fit at
+1.12–1.14° is still a symmetric-phase fit and θ stays *provisional*.
+
