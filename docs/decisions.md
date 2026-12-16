@@ -584,3 +584,53 @@ seeds a reset point onto the wrong branch, a window edge moves by one ν step (0
 the spread to `alt/`. If ordered-phase physics dominates Oh at 0.25 K, an interior θ fit at
 1.12–1.14° is still a symmetric-phase fit and θ stays *provisional*.
 
+
+## D-026 — Off-grid Oh result: the 92-cascade library does not localise 1.13°; `infer_diagnostics` / `NoFitError` contract for real data
+*2026-12-16 · D · active*
+
+**Context.** The six D-025 sweeps finished (`runs/offgrid_11p6K.log`, "queue finished"; one restart
+after a full disk). C's `main` (merged 16 Dec) now exposes `infer_diagnostics` → (Prediction,
+AxisFit, {r_star, at_bound, kept_frac}). It raises `NoFitError` instead of returning a uniform
+fake, and it takes `CascadeMatcher(extra_cascades=...)` / `load_extra_npz`. Sam ran
+th1.12_xi10_eps8 independently on another machine.
+
+**Decision.** (1) Pack the six sweeps with the organisers' `export_hf.export_grid` (staged symlinks
+`runs/offgrid_stage/th<θ>_xi10_eps<ε>` → `runs/offgrid_hf/theory/ipt/`). Use them only in task 3,
+through `CascadeMatcher(extra_cascades=...)` (92 cascades). Task 2 stays on the 86 shipped
+cascades (D-021). (2) Record the Oh result as: **θ provisional (boundary-capped), not localised.**
+The pinned fit moves from th1.08_w0.7_eps8 (r* 0.319) to the new edge th1.16_xi10_eps8 (r* 0.322,
+`at_bound = θ`, max_p 0.997). The move survives a |ν| ≤ 3.5 mask. Dropping 1.16° sends the fit
+back to th1.08_w0.7_eps8, and 1.12° gets no weight. In-grid controls (Wong low_res, Choi) keep θ,
+ε and the top-1 cascade. (3) Cross-machine diff (ours vs Sam, th1.12_xi10_eps8):
+- `params_json` is the same JSON (one trailing newline differs), with the same 40 ν points.
+- max |ΔA_f| is 70.7 % of peak at ν = 1.70, and differs at 3.90 too: reset-edge bistability.
+- The other 38 points agree to 0.10 % (A_f) and 0.08 % (A_c).
+- `pinned_windows` (4 meV) are identical.
+- We accept the cascade as machine-independent, with reset points uncertain by one ν step.
+(4) The real-data contract in `realdata._run_backend`:
+- Prefer `backend.infer_diagnostics`, then `infer`, then `predict`.
+- Pack `r_star`, `at_bound` (and `kept_frac`) into `fits[mode]`.
+- Catch `NoFitError` (the backend's own class or `ch_team.inference.NoFitError`) per mode. A panel
+  with no scorable mode returns `status = "unfit"`, the reason in `refused_why` / `unfit_why`, and
+  `blind_verdicts = {all: refused/unfit}`. A panel with one unfit mode keeps the other.
+- Any other exception still raises. oh2021/fig1d is the live case (1.6 ν zoom-in).
+
+**Why.** (1) The organisers' packer and C's own loader mean the extras are rendered exactly like
+the shipped cascades. The one difference is C's 0.251 ν gap allowance for extras, which covers the
+0.2 gaps left where ν = 1.70 did not converge at 1.14/1.16°, ε 6. (2) A posterior that jumps to
+whichever θ is the library edge, for Δr* = +0.003 and with the neighbouring 1.12/1.14 nodes
+ignored, shows misspecification, not a measurement of 1.13°. Calling it "Oh fits 1.16°" would
+overclaim. Calling it "agrees with 1.13" would be circular. (3) The disagreeing points are the two
+where `fill.py` documents competing solutions, so the difference is physics of the solver, not
+the machine. (4) A crash on one panel used to abort `consistency_check` and every downstream
+table. A silent fallback would fake a fit. `unfit` with the reason is the honest middle, and
+`r_star` / `at_bound` are what every real-data number must be quoted beside (task3_explore §3).
+
+**If wrong.** If the 1.16° jump is real physics (Oh's θ above 1.16°), only sweeps at 1.18–1.20°
+would show it. The fit would then keep moving to the edge, which is indistinguishable from
+edge-seeking without a better model. If w0/w1 = 0.7 extras at 1.12–1.16° existed, Oh might stay on
+0.7 and the jump could shrink; we ran only 0.8 (D-025). If C renames `NoFitError` or drops
+`infer_diagnostics`, `_run_backend` falls back to `infer` / `predict` and NoFitError is no longer
+caught by type; `test_nofit_error_gives_clean_unfit_status` imports C's class and fails first.
+`post_fit_check` still uses the shipped θ range (1.00–1.10°), so on the 92 library Oh's +0.03°
+reads `reported_outside_grid`, not `disagrees`.

@@ -336,3 +336,97 @@ def test_tolerances_are_padded_consistently():
     assert rd.EPS_TOL_PAD == pytest.approx(1.0001) and rd.THETA_TOL_PAD == pytest.approx(0.021)
     a, b = Prediction(1.06, 5.0, 0.8), Prediction(1.04, 6.0, 0.8)
     assert all(rd._same_box(a, b).values())
+
+
+# ----------------------------------------------------------------------------- D-026 contract
+class _DiagBackend:
+    """Has both infer_diagnostics and infer; realdata must prefer infer_diagnostics."""
+    def __init__(self):
+        self.used = []
+
+    def infer_diagnostics(self, pe, **kw):
+        from ch_team.interfaces import AxisFit
+        self.used.append("infer_diagnostics")
+        post = {"th1.10_xi10_eps8": 0.7, "th1.08_xi10_eps8": 0.2, "th1.10_xi10_eps7": 0.1}
+        diag = dict(r_star=0.61 if kw else 0.64, at_bound=["theta"] if kw else ["theta", "v_cnp"], kept_frac=1.0)
+        return Prediction(1.10, 8.0, 0.8, posterior=post), AxisFit(dv_per_nu=12.12), diag
+
+    def infer(self, pe, **kw):            # must not be called
+        self.used.append("infer")
+        raise AssertionError("infer() used although infer_diagnostics() exists")
+
+
+def test_infer_diagnostics_preferred_and_r_star_at_bound_packed():
+    be = _DiagBackend()
+    r = rd.fit_experiment("oh2021", bias={"censored": True}, backend=be)["panels"]["fig1c"]
+    assert be.used == ["infer_diagnostics", "infer_diagnostics"] and r["status"] == "fitted"
+    free, pinned = r["fits"]["free"], r["fits"]["pinned"]
+    assert free["r_star"] == pytest.approx(0.64) and pinned["r_star"] == pytest.approx(0.61)
+    assert free["at_bound"] == ["theta", "v_cnp"] and pinned["at_bound"] == ["theta"]
+    assert free["kept_frac"] == 1.0 and pinned["max_p"] == pytest.approx(0.7)
+    assert r["unfit_why"] == {}
+
+
+def test_infer_only_backend_has_no_diagnostics_keys():
+    r = rd.fit_experiment("oh2021", bias={"censored": True}, backend=_FakeBackend())["panels"]["fig1c"]
+    assert "r_star" not in r["fits"]["pinned"] and "at_bound" not in r["fits"]["free"]
+
+
+class _NoFitBackend:
+    """Raises C's real NoFitError for every map, like a gate window too narrow for the search."""
+    def infer_diagnostics(self, pe, **kw):
+        from ch_team.inference import NoFitError
+        raise NoFitError("no axis setting gave enough valid gate columns to score any cascade")
+
+
+def test_nofit_error_gives_clean_unfit_status():
+    out = rd.fit_experiment("oh2021", key="fig1d", bias={"censored": True}, backend=_NoFitBackend())
+    r = out["panels"]["fig1d"]
+    assert out["status"] == "unfit" and r["status"] == "unfit" and r["prediction"] is None
+    assert set(r["unfit_why"]) == {"free", "pinned"} and "NoFitError" in r["unfit_why"]["free"]
+    assert "valid gate columns" in r["refused_why"] and r["fits"] == {"free": None, "pinned": None}
+    assert r["blind_verdicts"]["all"] == dict(verdict="refused", kind="unfit", why=r["refused_why"])
+    assert r["post_fit_check"]["status"] == "unavailable" and r["label"] == "unvalidated"
+    assert any("zoom-in" in f for f in r["flags"])
+
+
+def test_nofit_in_one_mode_keeps_the_other():
+    class PinnedFails:
+        class NoFitError(ValueError):         # the backend's own class is honoured too
+            pass
+
+        def infer_diagnostics(self, pe, **kw):
+            from ch_team.interfaces import AxisFit
+            if kw:
+                raise self.NoFitError("pinned window too narrow")
+            return Prediction(1.06, 6.0, 0.8), AxisFit(), dict(r_star=0.5, at_bound=[])
+    r = rd.fit_experiment("choi2021natphys", bias=UNBIASED, backend=PinnedFails())["panels"]["fig4a"]
+    assert r["primary"] == "free" and r["prediction"].theta == 1.06 and r["fits"]["pinned"] is None
+    assert r["status"].startswith("fitted (pinned unfit: NoFitError: pinned window too narrow")
+    assert r["fits"]["free"]["r_star"] == 0.5 and r["axis_sensitive"] is None
+
+
+def test_other_errors_still_raise():
+    class Broken:
+        def infer_diagnostics(self, pe, **kw):
+            raise RuntimeError("real bug")
+    with pytest.raises(RuntimeError):
+        rd.fit_experiment("choi2021natphys", bias=UNBIASED, backend=Broken())
+
+
+def test_consistency_pair_with_unfit_panel_is_pending():
+    out = rd.consistency_check(bias={"censored": True, "eps_bias": None}, backend=_NoFitBackend())
+    assert all(p["status"] == "pending" for p in out["pairs"].values())
+
+
+def test_mixed_fitted_and_unfit_panels_give_partial():
+    class WongHighUnfit:
+        def infer_diagnostics(self, pe, **kw):
+            from ch_team.inference import NoFitError
+            from ch_team.interfaces import AxisFit
+            if pe["meta"]["panel"] == "fig1c_high_res":
+                raise NoFitError("too narrow")
+            return Prediction(1.06, 6.0, 0.8), AxisFit(), dict(r_star=0.3, at_bound=[])
+    out = rd.fit_experiment("wong2020", bias={"censored": True}, backend=WongHighUnfit())
+    assert out["status"] == "partial"
+    assert [r["status"] for r in out["panels"].values()] == ["fitted", "unfit"]

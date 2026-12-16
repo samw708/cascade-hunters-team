@@ -615,9 +615,11 @@ def panel_flags(name, panel, e=None):
     return flags
 
 
-def _pack(pred, axes, top=3):
+def _pack(pred, axes, diag=None, top=3):
     """Plain-dict view of one fit. With a posterior (cascade -> weight), keeps max_p and the top
-    `top` cascades as (cascade, prob), so free-fit posterior diagnostics survive the packing."""
+    `top` cascades as (cascade, prob), so free-fit posterior diagnostics survive the packing.
+    With C's infer_diagnostics `diag`, also keeps r_star (best template correlation: the fit-quality
+    number to quote beside every real-data estimate) and at_bound (parameters / axes stuck at an edge)."""
     if pred is None:
         return None
     out = dict(theta=pred.theta, eps=pred.eps, w0w1=pred.w0w1, cascade=pred.cascade,
@@ -628,25 +630,66 @@ def _pack(pred, axes, top=3):
         out["top3"] = [(str(n), float(p)) for n, p in ranked[:top]]
     if axes is not None:
         out["axes"] = {k: getattr(axes, k) for k in ("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip")}
+    if diag is not None:
+        out["r_star"] = None if diag.get("r_star") is None else float(diag["r_star"])
+        out["at_bound"] = [str(n) for n in diag.get("at_bound", [])]
+        if "kept_frac" in diag:
+            out["kept_frac"] = float(diag["kept_frac"])
     return out
 
 
-def _run_backend(pe, backend):
-    """Free and pinned fits. Uses backend.infer when present, else backend.predict (free only)."""
-    fits, preds, status = {}, {}, "fitted"
+def _nofit_types(backend):
+    """Exception classes that mean 'C could not score this map' (D-026): the backend's own
+    NoFitError if it exposes one, plus ch_team.inference.NoFitError."""
+    types = []
+    own = getattr(backend, "NoFitError", None)
+    if isinstance(own, type) and issubclass(own, Exception):
+        types.append(own)
     try:
-        if hasattr(backend, "infer"):
+        from .inference import NoFitError
+        if NoFitError not in types:
+            types.append(NoFitError)
+    except ImportError:          # inference not importable: only the backend's own class counts
+        pass
+    return tuple(types)
+
+
+def _run_backend(pe, backend):
+    """Free and pinned fits -> (fits, preds, status, unfit).
+
+    Backend method, in order of preference: infer_diagnostics (adds r_star / at_bound to the packed
+    fit), infer, predict (free only). A NoFitError in one mode leaves that mode None and records the
+    reason in unfit[mode]; status is 'unfit: ...' when no mode could be scored. Nothing is faked.
+    """
+    fits, preds, unfit, status = {}, {}, {}, "fitted"
+    nofit = _nofit_types(backend)
+    try:
+        if hasattr(backend, "infer_diagnostics") or hasattr(backend, "infer"):
             for mode, kw in (("free", {}), ("pinned", pin_kwargs(pe["panel_meta"]))):
-                pred, axes = backend.infer(pe, **kw)
-                preds[mode], fits[mode] = pred, _pack(pred, axes)
+                try:
+                    if hasattr(backend, "infer_diagnostics"):
+                        pred, axes, diag = backend.infer_diagnostics(pe, **kw)
+                    else:
+                        (pred, axes), diag = backend.infer(pe, **kw), None
+                except nofit as err:
+                    preds[mode], fits[mode], unfit[mode] = None, None, f"{type(err).__name__}: {err}"
+                    continue
+                preds[mode], fits[mode] = pred, _pack(pred, axes, diag)
         else:
-            pred = backend.predict(pe)
-            preds["free"], fits["free"] = pred, _pack(pred, None)
             fits["pinned"] = None
             status = "fitted (free only: backend has no infer())"
+            try:
+                pred = backend.predict(pe)
+                preds["free"], fits["free"] = pred, _pack(pred, None)
+            except nofit as err:
+                preds["free"], fits["free"], unfit["free"] = None, None, f"{type(err).__name__}: {err}"
     except NotImplementedError as err:      # C's predict not merged on this branch yet
-        return {"free": None, "pinned": None}, {}, f"pending: {err}"
-    return fits, preds, status
+        return {"free": None, "pinned": None}, {}, f"pending: {err}", {}
+    if unfit and all(preds.get(m) is None for m in fits):
+        status = "unfit: " + "; ".join(f"{m}: {why}" for m, why in unfit.items())
+    elif unfit:
+        status = "fitted (" + "; ".join(f"{m} unfit: {why}" for m, why in unfit.items()) + ")"
+    return fits, preds, status, unfit
 
 
 def _same_box(a, b):
@@ -660,10 +703,17 @@ def _fit_panel(name, panel, bias_info, backend):
     try:
         pe = build_pe(name, panel)
     except ValueError as err:
-        return dict(status="refused", validated=validated, label=label, refused_why=str(err),
+        return dict(status="refused", validated=validated, label=label, refused_why=str(err), unfit_why={},
                     fits={}, primary=None, prediction=None, flags=[], axis_sensitive=None,
                     theta_axis_sensitive=None, eps_corrected=None, blind_verdicts=None, post_fit_check=None, sigmas_trusted=False)
-    fits, preds, status = _run_backend(pe, backend)
+    fits, preds, status, unfit = _run_backend(pe, backend)
+    if status.startswith("unfit"):
+        # C refused to score the map (NoFitError): a clean, reasoned refusal, not a crash or a fake fit
+        return dict(status="unfit", validated=validated, label=label, unfit_why=unfit, refused_why=status,
+                    fits=fits, primary=None, prediction=None, flags=panel_flags(name, panel),
+                    axis_sensitive=None, theta_axis_sensitive=None, eps_corrected=None,
+                    blind_verdicts=dict(all=dict(verdict="refused", kind="unfit", why=status)),
+                    post_fit_check=post_fit_check(None, None), sigmas_trusted=False)
     primary = "pinned" if preds.get("pinned") is not None else "free"
     pred = preds.get(primary)
     # axis_sensitive: any parameter leaves its box (reported on the panel). Only a theta shift may
@@ -677,7 +727,7 @@ def _fit_panel(name, panel, bias_info, backend):
 
     # --- only after the blind verdicts exist: read the authors' angle as an independent check
     reported = ch.load_experiment(name, panel)["panel_meta"].get("twist_angle_deg")
-    return dict(status=status, validated=validated, label=label, fits=fits, primary=primary,
+    return dict(status=status, validated=validated, label=label, unfit_why=unfit, fits=fits, primary=primary,
                 prediction=pred, flags=panel_flags(name, panel), axis_sensitive=axis_sensitive,
                 theta_axis_sensitive=theta_axis_sensitive, eps_corrected=correct_eps(pred.eps if pred else None, bias_info),
                 sigmas_trusted=False, blind_verdicts=blind, post_fit_check=post_fit_check(pred, reported))
@@ -693,6 +743,10 @@ def fit_experiment(name, key=None, bias=None, backend=None):
     Each panel reports a free-axis and a pinned-axis fit (pin_kwargs); the pinned one is primary.
     `blind_verdicts` never see the authors' angle; `post_fit_check` is the separate comparison.
     `backend` defaults to ch_team.inference; tests and integration checks can pass another module.
+    A panel C cannot score (NoFitError, e.g. oh2021/fig1d) comes back with status 'unfit' and the
+    reason in refused_why / unfit_why; fits that do run carry r_star and at_bound (infer_diagnostics).
+    Dataset status: 'fitted' (every panel), 'partial' (some fitted, the rest refused / unfit),
+    'refused' / 'unfit' (none fitted), 'pending' (backend not available).
     """
     if name in REFUSED:
         return dict(dataset=name, status="refused",
@@ -707,8 +761,16 @@ def fit_experiment(name, key=None, bias=None, backend=None):
     res = {p: _fit_panel(name, p, bias, backend) for p in panels}
     if all(r["status"] == "refused" for r in res.values()):
         status = "refused"
+    elif all(r["status"] in ("refused", "unfit") for r in res.values()):
+        status = "unfit"
     else:
-        status = "fitted" if all(r["prediction"] for r in res.values()) else "pending"
+        fitted = [r["prediction"] is not None for r in res.values()]
+        if all(fitted):
+            status = "fitted"
+        elif any(fitted) and all(f or r["status"] in ("refused", "unfit") for f, r in zip(fitted, res.values())):
+            status = "partial"          # some panels fitted, the rest cleanly refused / unfit
+        else:
+            status = "pending"
     return dict(dataset=name, status=status, panels=res, caveats=CAVEATS["all"] + CAVEATS[name],
                 qmc_scope=SINGLE_POINT_NOTE)
 

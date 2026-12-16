@@ -299,7 +299,7 @@ where C's pinned Wong fit lands.
 
 ## 7. Overnight runbook (Steps A–D)
 
-For a fresh Claude session. **Run this only when the laptop is plugged in.** Everything runs from the
+For a fresh session. **Run this only when the laptop is plugged in.** Everything runs from the
 repo root on branch `d/realdata-setup`. Solver output goes to `runs/`, which is gitignored: never
 commit it. Rules: always `--maxit 200` and `IPT_TERMS=lmf`. Never θ > 1.10° or T below 6 K.
 
@@ -578,5 +578,75 @@ nohup caffeinate -i runs/offgrid_11p6K.sh > runs/offgrid_11p6K.log 2>&1 &
 # caffeinate PID 77748, bash PID 77746; first 8 fillings of th1.12_eps6 converged, 0 NOT conv
 grep -E "^===|NOT conv|filled|still" runs/offgrid_11p6K.log    # progress
 ```
-Results are pending; they go in a later section once the queue finishes. No 2 K runs (D-025 (4)).
+The first queue died on a full disk at th1.14_eps6 ν 0.6 (`ENOSPC`, 13:21). `runs/offgrid_11p6K_resume.sh`
+re-ran the remaining five with a 2 GB free-space guard; the queue finished at 15:29. Results in section 13.
+No 2 K runs (D-025 (4)).
 
+
+---
+
+## 13. Off-grid results, merge of C + B, live Task 3 (16 Dec 2026, D-026)
+
+**Sweeps.** 245 files, none corrupt. `fill.py` did not resolve ν = 1.70 at θ 1.14 and 1.16, ε 6
+("still not converged"). Every cascade has max Δν ≤ 0.20 and reaches ν ≥ 3.6. Per-cascade table:
+task3_explore §6.
+
+```bash
+mkdir -p runs/offgrid_stage runs/offgrid_hf
+for t in 1.12 1.14 1.16; do for e in 6 8; do
+  ln -s "$PWD/runs/th${t}_eps${e}_T11.6" "runs/offgrid_stage/th${t}_xi10_eps${e}"; done; done
+# export_hf.export_grid(Path("runs/offgrid_stage"), Path("runs/offgrid_hf"))  -> "theory/ipt: 6 cascades"
+```
+Cross-machine diff vs Sam's th1.12_xi10_eps8.npz (copied to its own `/tmp` dir, loaded with
+`allow_pickle=False`):
+- `params_json` is the same JSON (trailing newline only), with the same 40 ν points.
+- ΔA_f is 70.7 % of peak at ν = 1.70; ν = 3.90 differs too.
+- The other 38 points agree to ≤ 0.10 %.
+- `pinned_windows` (4 meV) are identical.
+
+**Merge.** `git merge origin/main` (C + B, 30 commits) was clean, with no conflicts. `origin/main`
+stops at D-020, so D-021..D-026 keep their numbers (gate G1 green).
+
+**realdata contract (D-026).**
+- `_run_backend` prefers `infer_diagnostics`, then `infer`, then `predict`.
+- `_pack` keeps `r_star`, `at_bound` and `kept_frac`.
+- `NoFitError` per mode → panel `status = "unfit"` with the reason.
+- New tests: `test_infer_diagnostics_preferred_and_r_star_at_bound_packed`,
+  `test_infer_only_backend_has_no_diagnostics_keys`, `test_nofit_error_gives_clean_unfit_status`,
+  `test_nofit_in_one_mode_keeps_the_other`, `test_other_errors_still_raise`,
+  `test_consistency_pair_with_unfit_panel_is_pending`.
+
+**Live Task 3.**
+```bash
+./.venv/bin/python scripts/task3_live.py      # 93 s on M1 -> docs/d_task3_live.json (deterministic: 2 runs identical)
+./.venv/bin/python scripts/task3_figures.py   # Plots 1-3; Plots 2-3 read the JSON, off-grid overlay needs runs/
+```
+Headline numbers (all in task3_explore §§3–6):
+- Pinned fits:
+  - Wong low (1.06, 4, 0.7) r* 0.198
+  - Wong high (1.00, 4, 0.8) r* 0.287
+  - Oh (1.08, 8, 0.7) r* 0.319
+  - Choi (1.06, 9, 0.7) r* 0.425
+  - Zhang (1.00, 4, 0.7) r* 0.142
+  - oh2021/fig1d is `unfit` (NoFitError)
+- Intra-device Wong Δθ = 0.06°. QMC #2 through C's matcher → (1.02, 9–10, 0.9).
+- Oh on 92 cascades → th1.16_xi10_eps8 (edge, Δr* +0.003); 1.12 gets no weight; without 1.16 →
+  back to th1.08_w0.7_eps8.
+- Wording fix requested: section 7's opener now reads "For a fresh session".
+
+**Fix pass (same day).**
+- Merged `origin/main` again (PR #5: `docs/c_b_box_ablation.csv`, B-21..B-23). It was clean, and
+  every count in Mike's J1 paragraph re-checks against the three C CSVs:
+  - 5/5 and 3/5 (energy bands); 4/5 (±22 mV); 8/10 (strained QMC)
+  - 0/6 (hide windows); window control pools 1.04–1.82×
+  - 2/12 reset/far flips, both Wong high-res, where a same-E control also flips (1/5)
+- task3_explore §5.1 now opens with that paragraph, and the γ_tip / c_nl wording is corrected. §6
+  gets the 92-library at_bound values and Oh's free r* drop (0.366 → 0.360). Plots 2 and 3 are
+  embedded.
+- Plot 3 draws the Oh 86 → 92 overlay from the JSON (no `runs/` needed) and adds a 4th bar
+  (Wong low vs Oh on 92 cascades, 0.10° > 0.08° rule).
+- Plot 2 shows the window Δ on both axis choices.
+- `fit_experiment` returns `partial` for mixed fitted + refused/unfit panels
+  (`test_mixed_fitted_and_unfit_panels_give_partial`).
+- Corrected: Wong low_res on fitted axes has two windows, 3.1 and 2.5 ν wide (median 2.8), not
+  "one spans 2.8 ν".
