@@ -110,10 +110,16 @@ Not B's measurement, quoted from teammates: on a common ±40 mV window, 12 of 15
 one corner of the IPT grid (θ 1.06–1.08, ε 9–10, w0/w1 0.7) (A, `a/axis-fit` logs 38–41), and in
 C's table 4 of 5 STM panels share th1.08_w0.7_xi10_eps10 (B-17). A fit that piles up at the grid
 edge suggests the model is missing something rather than that the samples share parameters.
-A also reports that *strained* QMC templates match Wong fig1c / fig3a / Choi better than
-unstrained ones (0.26 vs 0.11, 0.48 vs 0.23, 0.32 vs 0.21; crude). Wider real pinned windows
-fit that picture: something the unstrained IPT model lacks (strain, or IPT's own bias vs QMC —
-D's comparison) widens them in nature.
+C's logged strained-vs-unstrained QMC test (`docs/log_c_physics.md` Entry 7,
+`docs/c_qmc_strain_j1.csv`): strained (0.15 %) QMC beats unstrained QMC inside |E| ≤ 10 meV on
+Wong fig1c, Oh fig1c and Choi fig4a, but the advantage shrinks or reverses once only |E| > 22 meV
+is kept; on Wong fig3a strained QMC beats the whole 86-cascade IPT library (r* 0.636 vs 0.510,
+full map, refit axes) — not like-for-like: QMC and IPT templates go through different processing
+and fit settings, and under other settings the same comparison gave 0.48 (see
+`docs/task3_explore.md` §5). Strain does not explain the wider real windows: D's
+`strain_control()` finds 0.15 % strain *narrows* windows (−0.35 / −0.28 / −0.15 ν,
+`docs/task3_explore.md`). Of the candidates checked, only IPT's own bias vs QMC (D's comparison)
+goes in the widening direction.
 
 ## Limitations
 

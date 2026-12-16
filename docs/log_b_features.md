@@ -877,3 +877,112 @@ reversed ascending result. With the old `features.py` the two descending tests f
 **Numbers.** No benchmark rerun: ascending-bias output unchanged by construction.
 
 **Breaks / Task 3.** None.
+
+---
+
+### B-25 · 2026-12-16 · task1_compare §4: cite C's logged strain test, drop A's spot check
+
+**Decision.** §4 of `docs/task1_compare.md` now cites C's strained-vs-unstrained QMC test
+(`docs/log_c_physics.md` Entry 7, `docs/c_qmc_strain_j1.csv`) instead of "A also reports … 0.26 vs
+0.11, 0.48 vs 0.23, 0.32 vs 0.21". The 12-of-15 corner sentence stays.
+
+**Why / alternatives.** A's request: those numbers came from an audit spot check that was never a
+logged test (A's entry 40). C's version is logged and reproducible.
+
+**If wrong.** Only the cited source changes; no B number depends on it.
+
+**Run.** None by B. Numbers quoted from `docs/c_qmc_strain_j1.csv` (main `1124035`): strained beats
+unstrained inside |E| ≤ 10 meV on wong1c / oh1c / choi4a; with only |E| > 22 meV kept the advantage
+shrinks or reverses (refit Δr* −0.034 / −0.030 / −0.160); wong fig3a strained r* 0.636 vs best IPT
+0.510 (full, refit axes).
+
+**Numbers.** As above.
+
+**Breaks / Task 3.** None.
+
+---
+
+### B-26 · 2026-12-16 · Window-centre extractor for A's same-device test (not run on real data)
+
+**Decision.** New `scripts/b_window_centres.py`: pinned-window centres in gate volts (midpoint of
+first and last pinned column) plus consecutive spacings, for Wong fig1c (cascade_hunters) and Oh
+fig1f (A's md5-checked loader in `scripts/real_oh_device_b.py`). Only extracts; no verdict.
+
+**Why / alternatives.** A's Ask 1, option 1: same device and gate, so the gate spacing between the
+same two windows should match across both maps; no filling assignment needed. Centres, not edges,
+because real windows are wider than theory (B-19) and width may change between 6 K and 0.2 K.
+Option 2 (tune on Wong, apply to fig1f) ruled out by A: thresholds would cross the 6 K → 0.2 K change.
+Frozen settings, nothing new tuned: `prepare_real` + `find_pinned_windows` (B-6, B-11).
+
+**If wrong.** Detection is in columns and mV, so the gate centres do not depend on the gate→ν map
+except through the |ν| ≤ 3.8 crop; for fig1f the ν map must be given (`--v-cnp`, `--dv-per-nu`).
+
+**Run.** `./.venv/bin/python scripts/b_window_centres.py --selftest` → SELFTEST PASSED. Synthetic
+sawtooth on a fig1f-like gate grid (−37.6…−12.2 V, 0.2 V step), two windows with centres −32.0 and
+−22.4 V: recovered exactly (spacing 9.60 V) for clean, windows widened 0.6 V each side, noise 0.1,
+lever arm 10.5 instead of 9.4 V/ν, and descending gate order. `pytest` 44 passed.
+**Not run on real maps:** A writes the PASS / FAIL / INCONCLUSIVE rule into A's log first. fig1f is
+not on this machine yet.
+
+**Numbers.** Real: *not measured* (waiting for A's rule).
+
+**Breaks / Task 3.** If fewer than two windows match in both maps → INCONCLUSIVE ("no reliable
+second marker"), per A.
+
+---
+
+### B-27 · 2026-12-16 · Same-device extraction run (A's entry 44): Oh fig1f has 1 window
+
+**Decision.** Ran `scripts/b_window_centres.py` on the three maps exactly as pre-registered in A's
+log entry 44 (`docs/log_c_ml.md` on `a/axis-fit`). Only change to the script: `--v-cnp` /
+`--dv-per-nu` now also apply to `--wong`, so all maps use V_cnp 1.36 V, 9.400 V/ν and the
+|ν| ≤ 3.8 crop cuts every map at −34.36 V (A's request; the authors' nominal 0.70 V / 9.48 V/ν
+would crop Wong at −35.3 V). B extracts only; A scores and logs the verdict (A's entry 46).
+
+**Why / alternatives.** Pre-registration: rule fixed before extraction. No setting changed per map,
+no window removed by hand.
+
+**If wrong.** See A's entry 44 failure modes (n ≤ 2–3, superconducting gap near E = 0 at 0.2 K).
+
+**Run.** `features.py` md5 264faa8be596899cee5bea1d68c763f8 (identical to main 1124035, as entry 44
+requires). fig1f downloaded from Zenodo 5722484 to `~/ch-data-scout/oh2021_zenodo/fig1f`, md5
+8c3ea5b80f0904d5290dfdad37fe1a39 (not committed).
+`./.venv/bin/python scripts/b_window_centres.py --wong fig1c_high_res --v-cnp 1.36 --dv-per-nu 9.400`
+(same with `fig1c_low_res`, and `--fig1f ~/ch-data-scout/oh2021_zenodo/fig1f`). Deterministic.
+Selftest still PASSED.
+
+**Numbers.** Window centres (gate V):
+- Wong fig1c_high_res (primary): −14.350 (edges −17.050..−11.650, 37 cols, width 0.57 ν),
+  −6.550 (−9.100..−4.000, 35 cols, 0.54 ν); spacing 7.800 V.
+- Wong fig1c_low_res (not a verdict): −26.5, −10.5, +12.0, +24.0; spacings 16.0, 22.5, 12.0 V.
+- Oh fig1f: 1 window, −15.800 (edges −21.600..−10.000, 59 cols, width 1.23 ν); −36.6 V column
+  dropped by A's loader.
+
+**Breaks / Task 3.** With 1 Oh window, n = 1 < 2, which entry 44 defines as INCONCLUSIVE (A to
+confirm). Note: the Oh window's upper edge −10.0 V is the last column of fig1f, so it is truncated
+by the map edge and its centre is not a true centre.
+
+---
+
+### B-28 · 2026-12-16 · task1_compare §4: fig3a comparison caveat, strain dropped as widening candidate
+
+**Decision.** Two corrections from C to §4 of `docs/task1_compare.md`. (1) After "r* 0.636 vs 0.510":
+not like-for-like (QMC and IPT templates use different processing and fit settings; under other
+settings the same comparison gave 0.48, `docs/task3_explore.md` §5). (2) Strain removed as a
+candidate for the wider real windows: D's `strain_control()` finds 0.15 % strain *narrows* windows
+(−0.35 / −0.28 / −0.15 ν, `docs/task3_explore.md` line 322 on main `7ae438f`). Only IPT's own bias
+vs QMC goes in the widening direction.
+
+**Why / alternatives.** Both checked on main before editing (task3_explore §5: "not like-for-like
+… Sam 0.48 vs Mike 0.64"; D's table: "narrower, earlier resets"). Keeping "strain widens" would
+contradict a teammate's measurement.
+
+**If wrong.** Only the interpretation sentence changes; no B number depends on it. B-20's headline
+(Oh windows wider than IPT) is unaffected.
+
+**Run.** None by B (text edit, sources quoted).
+
+**Numbers.** As quoted above.
+
+**Breaks / Task 3.** "Why theory fails" now has one candidate left (IPT vs QMC bias, D's comparison).
+Also: C agrees with B-27's INCONCLUSIVE read (n = 1, edge-truncated); verdict is A's entry 46.
