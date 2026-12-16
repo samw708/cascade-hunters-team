@@ -763,3 +763,91 @@ Wong/Choi result (see B-19 "If wrong").
 **Numbers.** *not measured* (no new run).
 
 **Breaks / Task 3.** None new.
+
+---
+
+### B-21 · 2026-12-16 · Ablation boxes for C in raw units; "far branch" defined as |E| > 15 mV
+
+**Decision.** For C's Task 3 ablation ("which features drive the fit"), B exports one box per
+detected feature in raw units (gate V × bias mV), not masks: C converts boxes to pixel masks with
+the axes it fits with. Features: pinned windows (B-6), resets (onset→fade × bottom→top energy,
+B-5/B-7), and **far branches, defined here as runs of ≥ 2 columns where the tracked band is more
+than 15 mV from 0** (no organiser definition exists). Boxes padded by 2 mV and half a column.
+Five STM panels at ±40 mV (C's pinned fits); oh2021 under both cleanings (B-19).
+
+**Why / alternatives.** C's call: masks built by B on B's ν could land in the wrong place under
+C's axes. Detection runs on the authors' ν (all windows matched there, B-17); ν is mapped back to
+gate through the panel's own (ν, gate) pairs, so the boxes do not depend on that choice.
+Alternative for far branches: everything outside the pinned windows — rejected, it would overlap
+the reset boxes.
+
+**If wrong.** If the 15 mV threshold does not match what C or the judges mean by "far branches",
+that ablation answers a different question. Reset boxes inherit weak real-data reset detection
+(B-15): agreed with C to treat resets and far branches as exploratory, windows as the main result.
+
+**Run.** `git show c382b4c:docs/c_real_matches_40mV.csv > /tmp/c_real_matches_40mV_c382b4c.csv`
+then `./.venv/bin/python scripts/b_ablation_boxes.py --matches /tmp/c_real_matches_40mV_c382b4c.csv
+--out docs/b_ablation_boxes.csv` (deterministic). Check inline: all 72 boxes inside their panel's
+raw ranges and not inverted; one conversion verified by hand (wong window ν −3.34…−2.40 → gate
+−31.5…−21.5 V with the authors' 0.7 V + 9.48 V/ν).
+
+**Numbers.** 72 boxes. Windows / resets / far branches: wong fig1c_low_res 4/2/2, fig1c_high_res
+3/3/5, fig3a 4/5/4, oh fig1c 4/3/5 (curvature 5/3/4), choi fig4a 7/3/6. Ablation results (Δr*,
+flips): *not measured* by B — C runs them.
+
+**Breaks / Task 3.** Bias boxes are in raw bias; C's fitted `de0`/`gamma_tip` shift energies by
+up to ~2.5 mV per unit ν, comparable to the 2 mV padding, so C should apply its own shift when
+masking.
+
+---
+
+### B-22 · 2026-12-16 · Ablation boxes fixed: far branches split by sign, resets ±0.25 ν
+
+**Decision.** Two fixes from C's review of B-21. Far branches: runs where the band is > +15 mV
+and runs where it is < −15 mV are separate boxes. Resets: gate range switch_nu ± 0.25 ν (bias
+still bottom → top energy). Window boxes unchanged. Supersedes B-21's reset and far-branch boxes.
+
+**Why / alternatives.** `runs(|e| > 15)` merged a jump from −20 to +20 mV into one box spanning
+0 mV (5 boxes). Onset → fade spans up to 3.1 ν on real data (about half the map), so masking it
+removes far more than the reset. Fixed width keeps the control masks comparable.
+
+**If wrong.** ± 0.25 ν may cut off part of a genuinely wide overlap; acceptable for exploratory
+ablations (B-21).
+
+**Run.** `./.venv/bin/python scripts/b_ablation_boxes.py --matches /tmp/c_real_matches_40mV_c382b4c.csv
+--out docs/b_ablation_boxes.csv`. Checks inline: far-branch boxes spanning 0 mV: 0; reset box
+width 0.50 ν for all; window rows byte-identical to the B-21 file (`d82985c`).
+
+**Numbers.** 77 boxes (was 72): far branches wong low_res 3, high_res 5, fig3a 5, oh 6 (curv 5),
+choi 7; windows and resets counts unchanged. Ablation results: *not measured* by B.
+
+**Breaks / Task 3.** None new.
+
+---
+
+### B-23 · 2026-12-16 · C's ablation with B's boxes: windows do not drive the fit
+
+**Decision.** In the final summary, report pinned windows as a Task 1 *data vs theory* finding
+(Oh 2021 wider than IPT, B-19/B-20), **not** as evidence for which cascade fits best. No change
+to `features.py`.
+
+**Why / alternatives.** C masked B's boxes (`e9e46ba`) and compared with same-size block controls
+from the same energy rows. Windows: top-1 cascade never changes (0/6), effect not consistent
+against controls (above them on two Wong panels, inside/below on Oh and Choi). Resets/far branches
+(exploratory): top-1 changes in 2/12 runs, both on Wong high_res, where a random same-size block
+also changes it, so that map is fragile, not feature-driven. What does drive the fit: fitting only
+|E| ≤ 10 mV changes the winner on all 5 panels, i.e. the outer energy band dominates.
+Alternative ruled out: claiming "windows/resets explain the match" — not supported by the controls.
+
+**If wrong.** Only 6 window runs and 12 reset runs; a small window effect could be hidden. The
+Task 1 width difference itself does not depend on this ablation.
+
+**Run.** C's run, not B's: `scripts/c_b_box_ablation.py`, output `docs/c_b_box_ablation.csv`, log
+`docs/log_c_physics.md` (main `cac6ef3`, branch `c/j1-ablation`). Input boxes:
+`docs/b_ablation_boxes.csv` at `e9e46ba`.
+
+**Numbers.** Top-1 changes: windows 0/6; resets/far branches 2/12 (both Wong high_res, matched by
+a random control); |E| ≤ 10 mV only: 5/5 panels change. Δr* per box: see C's CSV, *not copied here*.
+
+**Breaks / Task 3.** Task 3 conclusions must not lean on window or reset features; the outer
+band (|E| > 10 mV) is what the fit uses. Wong high_res is fragile under any masking.
