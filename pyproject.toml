@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Team entry for the Cascade Hunters challenge (MIC Hackathon 3, 15-17 Dec 2026)"
 requires-python = ">=3.10"
 dependencies = [
-    "cascade-hunters @ git+https://github.com/omniscale-ai/cascade-hunters",
+    "cascade-hunters @ git+https://github.com/omniscale-ai/cascade-hunters@51392b21e4997682a851a09e914b40e4bf72238f",
     "numpy",
     "scipy",
     "matplotlib",
