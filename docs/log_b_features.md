@@ -851,3 +851,29 @@ a random control); |E| ≤ 10 mV only: 5/5 panels change. Δr* per box: see C's 
 
 **Breaks / Task 3.** Task 3 conclusions must not lean on window or reset features; the outer
 band (|E| > 10 mV) is what the fit uses. Wong high_res is fragile under any masking.
+
+---
+
+### B-24 · 2026-12-16 · Polish from review: abs() bias step, reproduce path, pytest coverage
+
+**Decision.** (1) `prepare_real` and `prepare_curvature` use `abs(median(diff(bias)))` as the bias
+step. (2) `docs/task1_compare.md` Reproduce section reads `docs/c_real_matches_40mV.csv` from main
+instead of `git show c382b4c:… > /tmp/…`. (3) New `tests/test_features.py` (5 tests).
+
+**Why / alternatives.** Review of PR #3. (1) A descending bias array gave a negative sigma, so
+`gaussian_filter1d` raised; reviewer flagged only `prepare_curvature`, `prepare_real` had the same
+bug. Alternative (sort bias inside) ruled out: changes output row order for callers. (2) The main
+file is byte-identical to `c382b4c` (`git diff --quiet c382b4c HEAD -- docs/c_real_matches_40mV.csv`).
+Older log entries keep their `/tmp` commands (append-only). (3) B's module had no pytest coverage.
+
+**If wrong.** Nothing changes for ascending bias (all current data), so no earlier number moves.
+
+**Run.** `./.venv/bin/python -m pytest -q` → 29 passed in 9.5 s. Tests: 46-entry vector + names;
+known clean sawtooth (resets −2.5/0/2.4) → 3 resets within 0.15 ν; `from_pseudo` on
+`draw(1, "easy", "noisy-tip", seed=7300)`; both prepare functions with descending bias give the
+reversed ascending result. With the old `features.py` the two descending tests fail (2 failed,
+3 passed). Decisions gate ok (20 entries).
+
+**Numbers.** No benchmark rerun: ascending-bias output unchanged by construction.
+
+**Breaks / Task 3.** None.

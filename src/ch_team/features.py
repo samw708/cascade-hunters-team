@@ -31,7 +31,7 @@ def prepare_real(didv, bias, nu, emax=40.0, numax=3.8, smooth_mV=6.0):
     rows, cols = np.abs(bias) <= emax, np.abs(nu) <= numax
     didv, bias, nu = didv[rows][:, cols], bias[rows], nu[cols]
     didv = didv - np.median(didv, axis=1, keepdims=True)
-    didv = didv - gaussian_filter1d(didv, smooth_mV / np.median(np.diff(bias)), axis=0)
+    didv = didv - gaussian_filter1d(didv, smooth_mV / abs(np.median(np.diff(bias))), axis=0)
     return np.clip(didv, 0, None), bias, nu
 
 
@@ -51,7 +51,7 @@ def prepare_curvature(didv, bias, nu, emax=40.0, numax=3.8, smooth_mV=2.0):
     didv, nu = didv[:, o], nu[o]
     rows, cols = np.abs(bias) <= emax, np.abs(nu) <= numax
     didv, bias, nu = didv[rows][:, cols], bias[rows], nu[cols]
-    step = np.median(np.diff(bias))
+    step = abs(np.median(np.diff(bias)))
     curv = -gaussian_filter1d(didv, smooth_mV / step, axis=0, order=2)
     return np.clip(curv, 0, None), bias, nu
 
