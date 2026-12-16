@@ -35,6 +35,27 @@ def prepare_real(didv, bias, nu, emax=40.0, numax=3.8, smooth_mV=6.0):
     return np.clip(didv, 0, None), bias, nu
 
 
+def prepare_curvature(didv, bias, nu, emax=40.0, numax=3.8, smooth_mV=2.0):
+    """Second, independent cleaning of a map: curvature along bias (log B-19).
+
+    STM papers sharpen peaks with the negative second derivative. Here:
+      1. crop to |bias| <= emax mV and |nu| <= numax, sort columns by nu
+      2. smooth each column along bias (Gaussian, smooth_mV) and take -d2/dE2
+      3. clip negatives to 0 (keeps peaks, drops valleys and slopes)
+    No row-median subtraction and no high-pass, so it shares no step with prepare_real beyond
+    the crop. Used to check that results do not depend on how the map was cleaned.
+    """
+    from scipy.ndimage import gaussian_filter1d
+    didv, bias, nu = np.asarray(didv, float), np.asarray(bias, float), np.asarray(nu, float)
+    o = np.argsort(nu)
+    didv, nu = didv[:, o], nu[o]
+    rows, cols = np.abs(bias) <= emax, np.abs(nu) <= numax
+    didv, bias, nu = didv[rows][:, cols], bias[rows], nu[cols]
+    step = np.median(np.diff(bias))
+    curv = -gaussian_filter1d(didv, smooth_mV / step, axis=0, order=2)
+    return np.clip(curv, 0, None), bias, nu
+
+
 def band_energy_per_column(didv, bias, method="track", reset_cost=0.5, slide_cost=0.03,
                            up_cost=0.1, up_tol=3.0):
     """For each column (one filling nu), the energy in mV of the band. (n_gate,) array.
