@@ -27,7 +27,7 @@
      "kinds": [
       "uncalibrated-sigma"
      ],
-     "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+     "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
     },
     "w0w1": {
      "verdict": "refused",
@@ -135,7 +135,7 @@
       "boundary-capped",
       "uncalibrated-sigma"
      ],
-     "why": "theta at the edge of the w0/w1 = 0.8 slice (1.00-1.10 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+     "why": "theta at the edge of the w0/w1 = 0.8 slice (1.00-1.10 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
     },
     "w0w1": {
      "verdict": "refused",
@@ -238,7 +238,7 @@
       "boundary-capped",
       "uncalibrated-sigma"
      ],
-     "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+     "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
     },
     "w0w1": {
      "verdict": "refused",
@@ -342,7 +342,7 @@
      "kinds": [
       "uncalibrated-sigma"
      ],
-     "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+     "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
     },
     "w0w1": {
      "verdict": "refused",
@@ -449,7 +449,7 @@
       "boundary-capped",
       "uncalibrated-sigma"
      ],
-     "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+     "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
     },
     "w0w1": {
      "verdict": "refused",
@@ -1919,7 +1919,7 @@
         "boundary-capped",
         "uncalibrated-sigma"
        ],
-       "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "theta at the edge of the w0/w1 = 0.7 slice (1.00-1.08 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
@@ -2024,7 +2024,7 @@
         "boundary-capped",
         "uncalibrated-sigma"
        ],
-       "why": "theta at the edge of the w0/w1 = 0.8 slice (1.00-1.10 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "theta at the edge of the w0/w1 = 0.8 slice (1.00-1.10 deg); no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
@@ -2145,7 +2145,7 @@
        "kinds": [
         "uncalibrated-sigma"
        ],
-       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
@@ -2252,7 +2252,7 @@
        "kinds": [
         "uncalibrated-sigma"
        ],
-       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
@@ -2377,7 +2377,7 @@
        "kinds": [
         "uncalibrated-sigma"
        ],
-       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
@@ -2481,7 +2481,7 @@
        "kinds": [
         "uncalibrated-sigma"
        ],
-       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-022)"
+       "why": "no calibrated real-data uncertainty (C's sigmas ignored: uncalibrated on real data, D-037)"
       },
       "w0w1": {
        "verdict": "refused",
