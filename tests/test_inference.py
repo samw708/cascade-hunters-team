@@ -140,3 +140,94 @@ def test_infer_diagnostics_contract():
         assert pred == infer(pe)[0]
         assert 0.9 < diag["r_star"] <= 1.0                     # clean synthetic: near-perfect template match
         assert ("theta" in diag["at_bound"]) == edge            # grid-edge answer is flagged, interior is not
+
+
+def test_pixel_mask_true_exclusion_ignores_garbage_pixels():
+    from ch_team.inference import _get_matcher, _preprocess_didv, canonical_grid, infer_diagnostics
+
+    rng = np.random.default_rng(17)
+    r = next(r for r in theory_index() if abs(r["theta"] - 1.06) < 1e-6 and r["eps"] == 6)
+    pe = make_pseudo(
+        load_theory(r["name"]),
+        params_for(PROFILES["noisy-tip"], LEVELS["easy"], rng),
+        Grid.like("wong2020-low"),
+        rng,
+        max_nu_gap=0.151,
+    )
+    E_grid, nu_grid = canonical_grid()
+    # 2D mask excluding |E| <= 10 mV AND a reset band near nu = 2.0
+    pm = (np.abs(E_grid)[:, None] > 10.0) & (np.abs(nu_grid - 2.0)[None, :] > 0.35)
+    pred_full, ax_full, _ = infer_diagnostics(pe)
+    pred_clean, _, diag_clean = infer_diagnostics(pe, pixel_mask=pm, fixed_axes=ax_full)
+
+    # 1) Column garbage inside masked-out |nu - 2.0| < 0.15 does not affect column-wise preprocessing.
+    pe_dirty = dict(pe, didv=np.asarray(pe["didv"], dtype=float).copy())
+    Vg = np.asarray(pe["gate"], dtype=float)
+    nu_col = (Vg - ax_full.v_cnp) / ax_full.dv_per_nu
+    bad_cols = np.abs(nu_col - 2.0) < 0.15
+    assert int(bad_cols.sum()) >= 1
+    pe_dirty["didv"][:, bad_cols] += rng.normal(0.0, 1e6, size=(len(pe["bias"]), int(bad_cols.sum())))
+    pred_dirty, _, diag_dirty = infer_diagnostics(pe_dirty, pixel_mask=pm, fixed_axes=ax_full)
+    assert pred_dirty == pred_clean
+    assert np.isclose(diag_dirty["r_star"], diag_clean["r_star"], atol=1e-6)
+    assert np.isclose(diag_clean["kept_frac"], float(pm.mean()))
+
+    # 2) Row garbage inside masked-out |E| < 6 mV on preprocessed X is completely ignored by _eval_alpha.
+    matcher = _get_matcher()
+    X_clean, bias = _preprocess_didv(pe["didv"], pe["bias"])
+    alpha = np.array([ax_full.v_cnp, ax_full.dv_per_nu, ax_full.c_nl, ax_full.de0, ax_full.gamma_tip])
+    corrs_clean, _, _ = matcher._eval_alpha(X_clean, bias, Vg, alpha, pixel_mask=pm)
+    X_dirty = X_clean.copy()
+    bad_rows = np.abs(bias) < 6.0
+    X_dirty[bad_rows, :] += rng.normal(0.0, 1e6, size=(int(bad_rows.sum()), len(Vg))).astype(np.float32)
+    corrs_dirty, _, _ = matcher._eval_alpha(X_dirty, bias, Vg, alpha, pixel_mask=pm)
+    assert np.allclose(corrs_dirty, corrs_clean, atol=1e-6)
+
+    # 3) All-True pixel_mask matches unmasked _eval_alpha correlations to float32 tolerance.
+    all_true = np.ones((len(E_grid), len(nu_grid)), dtype=bool)
+    corrs_unmasked, _, _ = matcher._eval_alpha(X_clean, bias, Vg, alpha, pixel_mask=None)
+    corrs_alltrue, _, _ = matcher._eval_alpha(X_clean, bias, Vg, alpha, pixel_mask=all_true)
+    assert np.allclose(corrs_alltrue, corrs_unmasked, atol=1e-5)
+
+
+def test_pixel_mask_all_false_raises_nofit():
+    from ch_team.inference import NoFitError, canonical_grid, infer_diagnostics
+
+    rng = np.random.default_rng(19)
+    r = theory_index()[0]
+    pe = make_pseudo(
+        load_theory(r["name"]),
+        params_for(PROFILES["noisy-tip"], LEVELS["easy"], rng),
+        Grid.like("wong2020-low"),
+        rng,
+        max_nu_gap=0.151,
+    )
+    E_grid, nu_grid = canonical_grid()
+    all_false = np.zeros((len(E_grid), len(nu_grid)), dtype=bool)
+    with pytest.raises(NoFitError):
+        infer_diagnostics(pe, pixel_mask=all_false)
+
+
+def test_fixed_axes_preserves_axes_and_skips_refit():
+    from ch_team.inference import AxisFit, canonical_grid, infer_diagnostics
+
+    rng = np.random.default_rng(23)
+    r = theory_index()[5]
+    pe = make_pseudo(
+        load_theory(r["name"]),
+        params_for(PROFILES["miscalibrated"], LEVELS["medium"], rng),
+        Grid.like("wong2020-low"),
+        rng,
+        max_nu_gap=0.151,
+    )
+    E_grid, _ = canonical_grid()
+    _, ax_full, _ = infer_diagnostics(pe)
+    custom_ax = AxisFit(
+        v_cnp=ax_full.v_cnp + 0.12,
+        dv_per_nu=ax_full.dv_per_nu - 0.05,
+        c_nl=ax_full.c_nl,
+        de0=ax_full.de0 + 0.2,
+        gamma_tip=ax_full.gamma_tip,
+    )
+    _, ax_used, _ = infer_diagnostics(pe, pixel_mask=np.abs(E_grid) > 5.0, fixed_axes=custom_ax)
+    assert ax_used == custom_ax

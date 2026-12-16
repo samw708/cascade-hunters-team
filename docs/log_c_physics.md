@@ -228,6 +228,31 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   1. `at_bound` on `theta` is **not** an off-grid detector (`oh2021/fig1c` sits at `1.08°` unflagged while authors report `1.13°`, confirmed by Samuel's `a/axis-fit` log 33 showing 94% interior fits at `+0.04°` past the grid edge); **`r*` (`0.14–0.51` real vs. `>= 0.85` synthetic)** is the out-of-model fit-quality indicator.
   2. `w0w1 = 0.7` and `gamma_tip` sitting at `±2.5` reflect model-reality misspecification rather than physical parameter estimates; real-data `*_sigma` values are invalid and omitted from `c_real_matches.csv`.
 
+---
+
+## 2026-12-16 — Entry 6: True-Exclusion 2D `pixel_mask`, `fixed_axes` & Task 3 (J1) Feature-Ablation Study
+
+### 1. API & True-Exclusion Design (`src/ch_team/inference.py`, `tests/test_inference.py`)
+- **`canonical_grid()`:** Returns copies of `(E_grid, nu_grid)` with shapes `(117,)` (`-58..58` meV) and `(75,)` (`-3.7..3.7`).
+- **`pixel_mask` (`None`, `(117,)`, or `(117, 75)` bool) & `fixed_axes` (`AxisFit | None`):** Added as trailing optional kwargs to `CascadeMatcher.{infer, infer_diagnostics, _compute_marginal_terms, _eval_alpha}` and module-level `infer` / `infer_diagnostics` (zero impact on D's `realdata._run_backend` or A's `a_sample_table.py`).
+  - Unlike `bias_mask` (which only zeros `W_valid` rows while still scoring templates on zeroed pixels), `pixel_mask` routes through the general `mask_full` / `T_sub` path with `min_pix = 200` so excluded pixels are omitted from both sample and template means and norms.
+  - When `pixel_mask is None`, the existing fast unmasked path and narrow-bias `float64` `T_sub` path stay untouched (verified byte-identical Task 2 `submission.csv`, and exact `v_cnp=3.7960`, `r*=0.3192` match on `oh2021/fig1c` against `docs/c_real_matches.csv`).
+  - `fixed_axes` evaluates `_eval_alpha` solely at the provided `AxisFit` (skipping Stages 1–2 search and the 27-point perturbation cloud); `infer_diagnostics` also emits `diag["kept_frac"]`.
+- **Unit tests (`tests/test_inference.py`):** Added `test_pixel_mask_true_exclusion_ignores_garbage_pixels` (adding `1e6` noise inside masked columns end-to-end and masked rows in `_eval_alpha` leaves correlations/`r*`/prediction identical; all-`True` mask matches `pixel_mask=None` within `1e-5`), `test_pixel_mask_all_false_raises_nofit`, and `test_fixed_axes_preserves_axes_and_skips_refit` (`22 passed`).
+
+### 2. J1 Ablation Results (`scripts/c_j1_ablation.py` → `docs/c_j1_ablation.csv`, `figures/c_j1_ablation.png`)
+- **Command:** `./.venv/bin/python scripts/c_j1_ablation.py` (`80` real-panel rows across `wong2020/fig1c_low_res`, `wong2020/fig3a`, `oh2021/fig1c`, `choi2021natphys/fig4a`, `zhang2026/fig1b`, blind `panel_meta.gate_to_filling` only, D-024 pins `dv_rel_tol=0.01`, `vcnp_tol=0.05 * V_per_nu`). Each arm (`fixed` vs. `refit`) compares `Δθ`, `Δε`, `Δw`, and `top1_flip` against that arm's own `full` baseline; `max_p` is omitted because `DEFAULT_BETA = 250.0` does not scale with `kept_frac`.
+- **Finding 1 — Real-data misfit sits inside the low-bias pinned/phonon window; outer cascade branches carry the stable `θ` signal:**
+  - Evaluating **only** `|E| <= 10 meV` (`kept=0.179`) collapses `r*` on every real panel (`0.1953→0.1419` Wong 1c, `0.5069→0.3402` Wong 3a, `0.3164→0.1103` Oh 1c, `0.4144→0.0166` Choi 4a, `0.1420→0.0942` Zhang 1b under `fixed`) and induces top-1 flips on 5/5 panels (`|Δθ|` up to `0.08°` on Zhang 1b fixed, `0.04–0.06°` on Wong 1c/3a refit).
+  - Masking out the low-bias core (`only_E_gt_10`, `kept=0.821`) or the `±22 mV` phonon gap (`hide_phonon_22`, `kept=0.615`, D §5.1(b)) **raises `r*` sharply across 4/5 real panels** (`0.1953→0.4823` Wong 1c, `0.3164→0.6304` Oh 1c, `0.4144→0.5121` Choi 4a, `0.1420→0.4372` Zhang 1b fixed; `refit` reaches `0.4553` on Zhang 1b and `0.6383` on Oh 1c). Under `only_E_gt_10` with `fixed` axes, `θ` stays unchanged (`Δθ=0.00`) on Wong 1c, Wong 3a, Oh 1c, and Choi 4a, while Zhang 1b shifts `1.00°→1.02°` (`1.04°` `refit`; `1.10°` under `hide_phonon_22` `fixed`).
+- **Finding 2 — Separating feature attribution (`fixed`) from calibration drift (`refit`):**
+  - On `oh2021/fig1c`, `hide_resets` (`min_k |ν - k| > 0.25`) shifts `θ` by only `-0.02°` under `fixed` (`1.08°→1.06°`, `r*=0.2874`) vs. `-0.08°` (`1.08°→1.00°`, `v_cnp` drifting `3.796→3.526 V`) under `refit`, showing that integer-filling reset landmarks stabilize `V_cnp` before `θ`.
+  - On `wong2020/fig3a`, `fixed/full` (single-point `(1.06, 9, 0.7)`, `r*=0.5069`) vs. `refit/full` (27-point-marginalized `(1.08, 10, 0.7)`, `r*=0.5100`) share the identical top-1 cascade `th1.08_w0.7_xi10_eps10` (`top1_flip=0`), reflecting tolerance-box averaging rather than axis motion.
+- **Finding 3 — Synthetic controls (`seed=6101` on-grid `n=32`, `seed=6102` off-grid `n=24` true `θ=1.10` on `θ <= 1.06` bank):**
+  - **On-grid (`seed=6101`):** `near_hit = 1.000 (32/32)` across all 7 two-sided masks for both `fixed` and `refit` (`mean_r*` stays `0.970–0.986`, `exact` dips modestly to `0.875` `fixed` / `0.844` `refit` on `only_E_le_10`). On synthetic data matching the generator, every spectral band is redundant and self-consistent.
+  - **Off-grid (`seed=6102`):** `near_hit = 0.000 (24/24)` across all masks, `mean_r*` drops to `0.866–0.967` vs. `0.970–0.986` on-grid, and `13–17/24` items flip top-1 under `only_E_le_10`, `hide_resets`, or `hide_phonon_22` (`0–14/24` `fixed`, `14–17/24` `refit`), reproducing the mask sensitivity seen on real STM maps when the forward model is outside the bank.
+
+
 
 
 

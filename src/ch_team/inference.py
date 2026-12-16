@@ -133,6 +133,11 @@ def tolerance_point_estimate(posterior_weights, index_rows, mode_slack=MODE_SLAC
     return best_pt
 
 
+def canonical_grid():
+    """Return copies of the matcher's canonical (E_grid [meV], nu_grid [fillings])."""
+    return np.linspace(-58.0, 58.0, 117), np.linspace(-3.7, 3.7, 75)
+
+
 class CascadeMatcher:
     """Physics-informed matcher with 5-axis search and 3-level warm-broad template bank."""
 
@@ -150,8 +155,7 @@ class CascadeMatcher:
         self.sigma_eps_floor = float(sigma_eps_floor)
         self.mode_slack = float(mode_slack)
 
-        self.E_grid = np.linspace(-58.0, 58.0, 117)
-        self.nu_grid = np.linspace(-3.7, 3.7, 75)
+        self.E_grid, self.nu_grid = canonical_grid()
         self.n_E = len(self.E_grid)
         self.n_nu = len(self.nu_grid)
         self.nu_sq = (self.nu_grid ** 2).astype(np.float64)
@@ -263,7 +267,20 @@ class CascadeMatcher:
         z = (alpha - center) / scale
         return -0.5 * float(np.sum(z * z))
 
-    def _eval_alpha(self, X, bias, gate, alpha, min_cols=30, bias_weights=None):
+    def _normalize_pixel_mask(self, pixel_mask):
+        """Validate/broadcast pixel_mask (None, (n_E,), or (n_E, n_nu)) to (n_E, n_nu) bool."""
+        if pixel_mask is None:
+            return None
+        pm = np.asarray(pixel_mask, dtype=bool)
+        if pm.shape == (self.n_E,):
+            return np.broadcast_to(pm[:, None], (self.n_E, self.n_nu)).copy()
+        if pm.shape == (self.n_E, self.n_nu):
+            return pm
+        raise ValueError(
+            f"pixel_mask must have shape ({self.n_E},) or ({self.n_E}, {self.n_nu}), got {pm.shape}"
+        )
+
+    def _eval_alpha(self, X, bias, gate, alpha, min_cols=30, bias_weights=None, pixel_mask=None):
         """Return (corrs_(n_banks, n_cas), n_valid_cols, valid_frac) for one axis vector alpha."""
         v_cnp, dv, c_nl, de0, gamma = alpha
         nu = self.nu_grid
@@ -277,7 +294,8 @@ class CascadeMatcher:
 
         n_b, n_g = X.shape
         all_rows_valid = (
-            float(V[:, valid_Vg].min()) >= bias[0] - 1e-9
+            pixel_mask is None
+            and float(V[:, valid_Vg].min()) >= bias[0] - 1e-9
             and float(V[:, valid_Vg].max()) <= bias[-1] + 1e-9
         )
 
@@ -319,9 +337,12 @@ class CascadeMatcher:
             corrs = (num / den).reshape(self.n_banks, self.n_cas)
             return corrs, n_valid, n_valid / self.n_nu
 
-        # General masked path for narrow-bias real experiments (e.g., oh2021 at +-40 mV).
+        # General masked path for narrow-bias real experiments and true-exclusion pixel masks.
         valid_V_cols = (V[:, valid_Vg] >= bias[0] - 1e-9) & (V[:, valid_Vg] <= bias[-1] + 1e-9)
-        if int(valid_V_cols.sum()) < max(400, 15 * min_cols):
+        if pixel_mask is not None:
+            valid_V_cols = valid_V_cols & pixel_mask[:, valid_Vg]
+        min_pix = 200 if pixel_mask is not None else max(400, 15 * min_cols)
+        if int(valid_V_cols.sum()) < min_pix:
             return None, n_valid, n_valid / self.n_nu
 
         mask_full = np.zeros((self.n_E, self.n_nu), dtype=bool)
@@ -334,26 +355,38 @@ class CascadeMatcher:
         if w_norm < 1e-12:
             return None, n_valid, n_valid / self.n_nu
         w_vec /= w_norm
-
-        T_sub = self.T_flat[:, flat_mask].astype(np.float64)
-        T_sub -= T_sub.mean(axis=1, keepdims=True)
-        t_norm = np.linalg.norm(T_sub, axis=1)
-        corrs = ((T_sub @ w_vec) / np.maximum(t_norm, 1e-12)).reshape(self.n_banks, self.n_cas)
+        if pixel_mask is None:
+            T_sub = self.T_flat[:, flat_mask].astype(np.float64)
+            T_sub -= T_sub.mean(axis=1, keepdims=True)
+            t_norm = np.linalg.norm(T_sub, axis=1)
+            corrs = ((T_sub @ w_vec) / np.maximum(t_norm, 1e-12)).reshape(self.n_banks, self.n_cas)
+        else:
+            w32 = w_vec.astype(np.float32)
+            T_sub = self.T_flat[:, flat_mask]
+            num = (T_sub @ w32).astype(np.float64)
+            t_sum = T_sub.sum(axis=1, dtype=np.float64)
+            t_sumsq = np.einsum("ij,ij->i", T_sub, T_sub, dtype=np.float64)
+            t_var = np.maximum(t_sumsq - (t_sum ** 2) / len(w32), 1e-12)
+            corrs = (num / np.sqrt(t_var)).reshape(self.n_banks, self.n_cas)
         return corrs, n_valid, n_valid / self.n_nu
 
-    def _objective(self, X, bias, gate, alpha, bounds, center, scale, target_overlap, min_cols, bias_weights=None):
+    def _objective(self, X, bias, gate, alpha, bounds, center, scale, target_overlap, min_cols,
+                   bias_weights=None, pixel_mask=None):
         """Scalar objective to MAXIMIZE for axis search."""
         for val, (lo, hi) in zip(alpha, bounds):
             if val < lo or val > hi:
                 return -1e6 - abs(val - np.clip(val, lo, hi))
-        corrs, _, valid_frac = self._eval_alpha(X, bias, gate, alpha, min_cols=min_cols, bias_weights=bias_weights)
+        corrs, _, valid_frac = self._eval_alpha(
+            X, bias, gate, alpha, min_cols=min_cols, bias_weights=bias_weights, pixel_mask=pixel_mask
+        )
         if corrs is None:
             return -1e4 + valid_frac
         overlap_pen = 0.0 if valid_frac >= target_overlap else 0.5 * (target_overlap - valid_frac)
         return float(corrs.max()) + self.prior_weight * self._prior_logp(alpha, center, scale) - overlap_pen
 
-    def _compute_marginal_terms(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
-        """Run Stages 1-3 to get (best_alpha, list of (log_prior, overlap_pen, corrs_(n_banks, n_cas)))."""
+    def _compute_marginal_terms(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None,
+                                pixel_mask=None, fixed_axes=None):
+        """Run Stages 1-3 (or evaluate at fixed_axes) to get (best_alpha, list of (log_prior, overlap_pen, corrs))."""
         if len(pe["gate"]) < 2 or len(pe["bias"]) < 2:
             raise NoFitError("map needs at least 2 gate and 2 bias samples")
         X, bias = _preprocess_didv(pe["didv"], pe["bias"])
@@ -361,6 +394,8 @@ class CascadeMatcher:
         if gate[1] < gate[0]:
             gate = gate[::-1]
             X = X[:, ::-1]
+
+        pm = self._normalize_pixel_mask(pixel_mask)
 
         bias_weights = None
         if bias_mask is not None:
@@ -372,6 +407,19 @@ class CascadeMatcher:
             self._nominal_axis_config(pe, gate, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)
         )
 
+        if fixed_axes is not None:
+            a_fix = np.array(
+                [fixed_axes.v_cnp, fixed_axes.dv_per_nu, fixed_axes.c_nl, fixed_axes.de0, fixed_axes.gamma_tip],
+                dtype=float,
+            )
+            corrs, _, valid_frac = self._eval_alpha(
+                X, bias, gate, a_fix, min_cols=min_cols, bias_weights=bias_weights, pixel_mask=pm
+            )
+            if corrs is None:
+                return a_fix, []
+            overlap_pen = 0.0 if valid_frac >= target_overlap else 0.5 * (target_overlap - valid_frac)
+            return a_fix, [(self._prior_logp(a_fix, center, scale), overlap_pen, corrs)]
+
         if axes is not None:
             ax_vec = np.array([axes.v_cnp, axes.dv_per_nu, axes.c_nl, axes.de0, axes.gamma_tip], dtype=float)
             ax_vec = np.array([np.clip(v, lo, hi) for v, (lo, hi) in zip(ax_vec, bounds)], dtype=float)
@@ -380,7 +428,8 @@ class CascadeMatcher:
         scored = []
         for idx, alpha in enumerate(coarse_list):
             obj = self._objective(
-                X, bias, gate, alpha, bounds, center, scale, target_overlap, min_cols, bias_weights=bias_weights
+                X, bias, gate, alpha, bounds, center, scale, target_overlap, min_cols,
+                bias_weights=bias_weights, pixel_mask=pm,
             )
             scored.append((obj, idx))
         scored.sort(reverse=True)
@@ -401,7 +450,8 @@ class CascadeMatcher:
         for s in starts:
             res = minimize(
                 lambda a: -self._objective(
-                    X, bias, gate, a, bounds, center, scale, target_overlap, min_cols, bias_weights=bias_weights
+                    X, bias, gate, a, bounds, center, scale, target_overlap, min_cols,
+                    bias_weights=bias_weights, pixel_mask=pm,
                 ),
                 x0=s,
                 method="Powell",
@@ -422,7 +472,7 @@ class CascadeMatcher:
             for d in marginal_deltas:
                 a_m = np.array([np.clip(v, lo, hi) for v, (lo, hi) in zip(mode + d, bounds)], dtype=float)
                 corrs, _, valid_frac = self._eval_alpha(
-                    X, bias, gate, a_m, min_cols=min_cols, bias_weights=bias_weights
+                    X, bias, gate, a_m, min_cols=min_cols, bias_weights=bias_weights, pixel_mask=pm
                 )
                 if corrs is None:
                     continue
@@ -480,19 +530,25 @@ class CascadeMatcher:
         )
         return pred, axis_fit
 
-    def infer_diagnostics(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+    def infer_diagnostics(
+        self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None,
+        pixel_mask=None, fixed_axes=None,
+    ):
         """(Prediction, AxisFit, diag).
         diag["r_star"]: best template correlation over all scored axis settings, the fit-quality
             number to report beside every real-data estimate.
         diag["at_bound"]: names stuck at an edge. theta/eps/w0w1 = point estimate on the library grid
             edge (true value may be off-grid); axis names = fitted axis within 1% of its search range
             of the active bound (axis absorbing misfit).
+        diag["kept_frac"]: fraction of canonical (E, nu) pixels kept by pixel_mask (1.0 if None).
 
         Raises NoFitError when no axis setting gives enough valid gate columns (e.g. a gate window
         too narrow for the search).
         """
+        pm = self._normalize_pixel_mask(pixel_mask)
         best_alpha, terms = self._compute_marginal_terms(
-            pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol
+            pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol,
+            pixel_mask=pm, fixed_axes=fixed_axes,
         )
         if not terms:
             raise NoFitError("no axis setting gave enough valid gate columns to score any cascade")
@@ -504,11 +560,22 @@ class CascadeMatcher:
                     if np.isclose(v, g.min()) or np.isclose(v, g.max())]
         at_bound += [n for n, v, (lo, hi) in zip(("v_cnp", "dv_per_nu", "c_nl", "de0", "gamma_tip"), best_alpha, bounds)
                      if min(v - lo, hi - v) <= 0.01 * (hi - lo)]
-        return pred, axis_fit, dict(r_star=max(float(np.max(c)) for _, _, c in terms), at_bound=at_bound)
+        kept_frac = 1.0 if pm is None else float(pm.mean())
+        return pred, axis_fit, dict(
+            r_star=max(float(np.max(c)) for _, _, c in terms),
+            at_bound=at_bound,
+            kept_frac=kept_frac,
+        )
 
-    def infer(self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+    def infer(
+        self, pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None,
+        pixel_mask=None, fixed_axes=None,
+    ):
         """Full inference returning (Prediction, AxisFit). Raises NoFitError (see infer_diagnostics)."""
-        return self.infer_diagnostics(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)[:2]
+        return self.infer_diagnostics(
+            pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol,
+            pixel_mask=pixel_mask, fixed_axes=fixed_axes,
+        )[:2]
 
 
 @lru_cache(maxsize=1)
@@ -516,14 +583,26 @@ def _get_matcher():
     return CascadeMatcher()
 
 
-def infer(pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
+def infer(
+    pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None,
+    pixel_mask=None, fixed_axes=None,
+):
     """Run inference and return both (Prediction, AxisFit). Raises NoFitError (see CascadeMatcher.infer)."""
-    return _get_matcher().infer(pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol)
+    return _get_matcher().infer(
+        pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol,
+        pixel_mask=pixel_mask, fixed_axes=fixed_axes,
+    )
 
 
-def infer_diagnostics(pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None):
-    """(Prediction, AxisFit, dict(r_star=..., at_bound=[...])). Raises NoFitError."""
-    return _get_matcher().infer_diagnostics(pe, axes, bias_mask, dv_rel_tol, vcnp_tol)
+def infer_diagnostics(
+    pe, axes=None, bias_mask=None, dv_rel_tol=None, vcnp_tol=None,
+    pixel_mask=None, fixed_axes=None,
+):
+    """(Prediction, AxisFit, dict(r_star=..., at_bound=[...], kept_frac=...)). Raises NoFitError."""
+    return _get_matcher().infer_diagnostics(
+        pe, axes=axes, bias_mask=bias_mask, dv_rel_tol=dv_rel_tol, vcnp_tol=vcnp_tol,
+        pixel_mask=pixel_mask, fixed_axes=fixed_axes,
+    )
 
 
 def predict(pe) -> Prediction:
