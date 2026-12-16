@@ -1002,3 +1002,83 @@ validated on real maps).
 edge is partly an edge effect. (2) The gate offset can drift between cooldowns (2020 vs 2021), so
 the zero-offset agreement may be partly luck. (3) The post-hoc reading was formed after the
 verdict and must not be cited as a pass.
+
+## 2026-12-16 — 28. Pre-registration: does the 11.6 K theory fit better closer to 11.6 K? (Choi Fig. 4f–i)
+
+**Decided.** Test temperature as a named cause of "where the theory fails", on the one dataset
+where only temperature changes: Choi et al. 2021 Fig. 4f/g/h/i, one spot (1.07°, B = 0), at 2, 7,
+9.5 and 20 K (caption, arXiv:2102.02209; Choi: "as temperature increases, the cascade features
+become more pronounced, and their onset more closely follows integer filling"). The theory grid
+is at 11.6 K, and THF-DMFT orders at ~10–15 K (entry 25, agent-reported). Fixed before C's
+matcher has been run on any of these folders (entry 22 ran only A's lever-arm detector on them).
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_choi_temperature.py
+--work ~/ch-data-scout/choi2021/extracted` (written after this entry; C's code read-only at
+origin/c/inference d6e6046; data not committed).
+
+**Metrics.** **not measured** yet. Protocol, identical for all four temperatures:
+
+- *Window.* Gate −6.00..+1.90 V at 0.1 V steps (Fig. 4f is −8..1.95 V at 0.05 V: every second
+  column from −6.00 V); bias −100..+100 mV. Loader `real_choi_twist.load_folder` (lock-in R).
+- *Calibration.* One for all: the organisers' Fig. 4a calibration (v_cnp 0.27 V) with the lever
+  arm scaled by θ² to 1.07° (1.311 V/ν), passed to C's `infer` with dv_rel_tol 0.10 (covers A's
+  1.18–1.23 V/ν from entry 22) and vcnp_tol 0.5 V.
+- *Primary score.* r* = the largest warped correlation C's matcher finds over all cascades and
+  broadening banks (`_compute_marginal_terms`). Also reported: best match (θ, ε, w0/w1), max_p,
+  fitted axes, and which parameters sit at a grid edge or bound.
+- *Verdict on 2, 7, 9.5 K* (20 K reported, not in the verdict): SUPPORTS "temperature mismatch
+  degrades the fit" if r*(2 K) is the lowest of the three; CONTRADICTS if it is the highest;
+  MIXED otherwise.
+- *Confound check.* Noise proxy per map: median over gate columns of the RMS of (D − D smoothed
+  by a 5 mV Gaussian along bias) / mean(D). If r* ranks exactly opposite to the noise proxy
+  across the three, the verdict is reported as CONFOUNDED (noise, not temperature, could order it).
+
+**Reading.** n = 1 spot, 3 temperatures: at best a consistent direction, not a measurement of the
+size of the effect.
+
+**Failure modes.** (1) C's broadening banks can absorb thermal smearing, so r* tests the
+physics change (ordering, cascade shape), not mere broadening; that is intended. (2) The sessions
+are separate sweeps; tip state can differ between them. (3) The gate offset is free within
+±0.5 V and the lever arm within ±10 %, the same for every temperature.
+
+## 2026-12-16 — 29. Temperature test on Choi Fig. 4f–i: SUPPORTS (fit quality rises toward 11.6 K); noise ruled out post hoc
+
+**Decided.** Record the entry-28 verdict as SUPPORTS and put temperature in the per-sample table
+as a measured cause of misfit for the sub-K and 2 K maps (Oh 0.2–0.25 K, Choi Fig. 4a 0.4 K, Choi
+Fig. 4f 2 K), with the n = 1-spot caveat. C's code read-only (d6e6046, worktree untouched).
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_choi_temperature.py --work
+~/ch-data-scout/choi2021/extracted`; post-hoc control inline: white noise added per gate column to
+Fig. 4h and 4g until the noise proxy matches Fig. 4f's (seeds 1–3), r* recomputed.
+
+**Metrics.** Common window gate −6.0..1.9 V (80 columns), |bias| ≤ 100 mV; calibration 0.27 V,
+1.311 V/ν (±10 %, ±0.5 V) for all.
+
+| map | T | r* | noise proxy | best match (θ vs 1.07) | ε | w0/w1 | max_p | at edge/bound |
+|---|---|---|---|---|---|---|---|---|
+| Fig. 4f | 2 K | **0.285** | 0.111 | 1.06 (−0.01) | 9 | 0.7 | 0.80 | w0w1, γ_tip |
+| Fig. 4g | 7 K | **0.452** | 0.088 | 1.08 (+0.01) | 10 | 0.7 | 0.95 | ε, w0w1, γ_tip |
+| Fig. 4h | 9.5 K | **0.513** | 0.088 | 1.08 (+0.01) | 10 | 0.7 | 0.95 | ε, w0w1, γ_tip |
+| Fig. 4i | 20 K | 0.537 | 0.056 | 1.06 (−0.01) | 9 | 0.7 | 0.90 | w0w1, γ_tip |
+
+r* order over 2/7/9.5 K: 2 < 7 < 9.5 K; noise order is not its exact reverse (7 and 9.5 K tie at
+0.088) → **SUPPORTS** by the entry-28 rule. *Post-hoc control (not a verdict):* noise-matched to
+0.110, Fig. 4h r* 0.5121/0.5128/0.5124 (clean 0.5131), Fig. 4g 0.4514/0.4499/0.4487 (clean
+0.4518): added noise moves r* by ≤ 0.003, against a 0.17–0.23 gap to 2 K.
+
+**Reading.** (1) At one spot, the 11.6 K theory's best correlation with the data drops by ~45 %
+from 9.5 K to 2 K, and white noise of the 2 K level does not reproduce the drop: the low-T map
+differs in shape from what the paramagnetic 11.6 K theory produces, consistent with ordering
+below ~10 K (entry 25) and with Choi's own description. (2) The best-match angle is stable
+(1.06–1.08 vs the authors' 1.07) at every temperature: temperature degrades the match quality,
+not the inferred θ. (3) γ_tip at its bound and w0/w1 at the 0.7 edge at every temperature, and ε
+at 9–10: those misfits are not temperature-driven, which leaves strain and IPT bias as the
+candidates for them. (4) 20 K, above the grid temperature, still scores highest; the
+pre-registered verdict excludes it, and it fits Choi's remark that cascades are most pronounced
+near ~20 K.
+
+**Failure modes.** (1) One spot, one device; the direction is consistent, the size is not a
+general number. (2) The noise proxy is high-frequency content along bias; at 2 K real sharp
+features (correlated gaps) add to it, so it overstates noise, and the control's white noise is
+largely removed by C's 1.5 meV smoothing; tip-state differences between sweeps are not
+controlled. (3) Fig. 4f was recorded at 0.05 V gate steps and is subsampled to 0.1 V.
