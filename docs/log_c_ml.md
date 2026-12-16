@@ -1728,3 +1728,83 @@ temperature, before the 6 K vs 0.2 K question arises.
 **Failure modes.** (1) Entry 44 did not say what to do with a window cut off by the map edge;
 the verdict does not depend on it (n = 1 either way). (2) The post-hoc points rest on one Oh
 window and two Wong scans.
+
+## 2026-12-16 — 47. Pre-registration: stress test beyond the organisers' hard level (Task 2 breaking point, σ honesty, and whether nuisances alone reach real-data r*)
+
+**Decided.** The submission scores 1.000 on dev and on every fresh synthetic set so far, all drawn
+at the organisers' levels (easy ×0.5, medium ×1, hard ×2 nominal distortion). That shows the
+pipeline handles the organisers' distortions, not where it fails. Push every family of each profile past
+hard and measure three things. Fixed here before any stress map is generated; only the generator's
+parameter tables (`cascade_hunters.forward`: LEVELS, PROFILES, FAMILIES, `params_for`) have been read.
+
+**Command.** `PYTHONPATH=src python scripts/a_stress_synth.py --per-cell 20 --seed 9601` on main
+74e9695 + this branch. Seed 9601 is not used by any earlier entry. Levels ×2 (= hard, control), ×3,
+×4, ×6 nominal; profiles miscalibrated, mixed, noisy-tip, warm-broad; 20 maps per cell (320 total),
+cascades uniform over all 86; grid wong2020-low, max_nu_gap 0.151, jitter 0.7–1.3 (as
+`ch_team.simulate.draw`). Matcher: C's `CascadeMatcher()` defaults, i.e. the submission pipeline,
+via `infer_diagnostics()`; a `NoFitError` counts as a miss. Scoring as the organisers' scorer:
+exact, near (|Δθ| ≤ 0.02°, |Δε| ≤ 1, same w0/w1), cover2s (all three within 2σ).
+
+**Metrics.** **not measured** yet. Rules, fixed here:
+- *Q1, breaking point (descriptive).* Per profile, the lowest level with near-hit < 0.90, or
+  "none up to ×6". Control: at ×2, near-hit ≥ 0.95 in every profile is expected from the earlier
+  sets; if not, the run is flagged before anything else is read.
+- *Q2, σ honesty.* **HONEST** if cover2s ≥ 0.90 in every (level, profile) cell; otherwise
+  **OVERCONFIDENT** in the listed cells. Not part of the score, but the page asks for uncertainties.
+- *Q3, can the organisers' nuisances alone explain real-data r*?* Real fits give r* 0.086–0.65
+  (entries 40, 41, 45). **RULED OUT** if the median r* stays above 0.65 in every cell up to ×6
+  (three times hard). Then the real maps' low r* is not just these distortions at higher strength,
+  which supports the theory-mismatch reading. **NOT RULED OUT** otherwise, with the cells listed.
+
+**Failure modes.** (1) r* is not strictly comparable between synthetic and real maps: different
+grids, windows and calibration freedom (entry 41 failure mode 2). Q3 is evidence, not proof.
+(2) Scaling all families of a profile together can push a calibration family outside the
+matcher's search window (for example a lever-arm error of 0.03 × 6 = 18 %), which breaks the
+pipeline by design. Such a break is reported as found, not excused. (3) 20 maps per cell gives
+coarse rates (one miss = 0.05). (4) Distortions outside the organisers' families (for example
+strain or ordering) are not tested; that is the point of Q3.
+
+## 2026-12-16 — 48. Stress test: robust to twice the hard level, breaks at three times; σ overconfident past hard; nuisances alone NOT RULED OUT as the cause of low real-data r*
+
+**Decided.** Record the entry-47 verdicts as computed. Q3 changes what Task 3 may claim: the low r*
+of real maps can no longer be presented, on its own, as a measure of theory mismatch.
+
+**Command.** `PYTHONPATH=src python scripts/a_stress_synth.py --per-cell 20 --seed 9601` (87 s,
+320 maps). Post-hoc check: all 320 maps regenerated and scanned for non-finite gate or dI/dV
+values (the generator printed a `sqrt` RuntimeWarning): none.
+
+**Metrics.** near-hit / cover2s / median r* (min r*), 20 maps per cell:
+
+| level | miscalibrated | mixed | noisy-tip | warm-broad |
+|---|---|---|---|---|
+| ×2 (hard, control) | 1.00 / 1.00 / 0.969 (0.944) | 1.00 / 1.00 / 0.985 (0.980) | 1.00 / 1.00 / 0.966 (0.934) | 1.00 / 1.00 / 0.993 (0.986) |
+| ×3 | 1.00 / 1.00 / 0.970 (0.950) | 1.00 / 1.00 / 0.964 (0.926) | 1.00 / 1.00 / 0.951 (0.931) | 1.00 / 1.00 / 0.975 (0.940) |
+| ×4 | 1.00 / **0.85** / 0.935 (0.860) | 0.95 / 0.90 / 0.908 (0.658) | 1.00 / 1.00 / 0.955 (0.928) | 1.00 / 0.95 / 0.927 (0.906) |
+| ×6 | **0.70** / 0.40 / 0.630 (0.470) | **0.40** / 0.35 / 0.634 (0.344) | 1.00 / 1.00 / 0.949 (0.886) | **0.70** / 0.75 / 0.826 (0.745) |
+
+Exact-hit rates: 0.95–1.00 at ×2 and ×3; 0.70–1.00 at ×4; 0.10–1.00 at ×6.
+**Verdicts (entry-47 rules).** Control passes (near-hit 1.00 in every profile at ×2).
+**Q1:** breaking point ×6 for miscalibrated, mixed and warm-broad; none up to ×6 for noisy-tip.
+**Q2: OVERCONFIDENT** in ×4 miscalibrated, ×6 miscalibrated, ×6 mixed, ×6 warm-broad (HONEST in
+every cell at the organisers' levels and at ×3). **Q3: NOT RULED OUT**: at ×6, miscalibrated
+(median r* 0.630) and mixed (0.634) fall below 0.65, and their lowest maps (0.470, 0.344) sit
+inside the real range.
+
+**Reading.** (1) The submission pipeline keeps near-hit ≥ 0.95 up to twice the organisers' hard
+level in every profile. On the scored metric it has margin, not just a perfect score at the
+levels it was built for. (2) Its σ is honest at the organisers' levels but too tight once the
+distortion exceeds them. At ×4 miscalibrated it is right on every map yet covers only 85 %, which
+is consistent with the σ floors binding (θσ = 0.005 on 74/240 test items). (3) *Q3 consequence:*
+calibration-type distortions at three times hard bring synthetic r* down to the real range, so
+"real r* 0.09–0.65 vs synthetic ~0.97" does not by itself show a theory mismatch. Task 3 claims
+must rest on the structured evidence instead: the energy-resolved strain test (C), the temperature
+ordering (entries 29, 38) and the fit-corner pile-up (entry 41). *Post hoc, not a verdict:* the
+real fits ran with data-derived lever arms and a ±1 % search (entry 41), which limits one of the
+families driving the ×6 drop (lever-arm error up to 0.03 × 6 × 1.3 ≈ 23 %). Gate nonlinearity, tip
+gating and bias offset are not limited that way. Whether heavy synthetic miscalibration also drives
+fits into the real-data corner (ε 9–10, w0/w1 0.7) is untested. That would be the direct test of
+"corner = missing physics" against "corner = calibration".
+
+**Failure modes.** (1) 20 maps per cell: one miss = 0.05. (2) r* comparability between synthetic and
+real maps (entry 47, failure mode 1). (3) Each profile scales all its families together, so the
+×6 drops are not attributed to a single family.
