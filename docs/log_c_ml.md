@@ -1184,3 +1184,85 @@ non-blind calibration; a second above-grid map would firm up the FAIL. (2) The l
 needs a same-device reference with a known angle and fails where the lever arm is biased
 (Choi, entry 22: −6 to −10 %). (3) Conditions in the table are from the papers; the Choi Fig.
 4f–i site is not stated in the caption and is shown as "?".
+
+## 2026-12-16 — 32. Pre-registration: synthetic off-grid test (leave-the-edge-out)
+
+**Decided.** Measure, on many labelled items, what entry 31 saw once: what C's matcher returns
+when the true θ is outside its library, and whether anything it reports flags that. Fixed before
+the script is run.
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_offgrid_synth.py` (written after
+this entry). C's code is read-only: the reduced libraries are built by filtering
+`theory_index` inside this script's process; no file in C's tree changes.
+
+**Metrics.** **not measured** yet. Protocol:
+
+- *Items.* Fresh pseudo-experiments from the organisers' forward model
+  (`cascade_hunters.forward`, as in `ch_team.simulate.draw`, grid wong2020-low,
+  max_nu_gap 0.151), 4 per (level, profile) cell = 48 per truth set, seed 9901 (top) and 9951
+  (bottom). Top truths: the 11 θ = 1.10 cascades; bottom truths: the 15 θ = 1.00 cascades.
+- *Arms.* Library with the truth's θ row and its neighbours removed so the true θ sits Δ beyond
+  the library edge: top Δ = 0.02 / 0.04 / 0.08 (library θ ≤ 1.08 / ≤ 1.06 / ≤ 1.02), bottom
+  Δ = 0.02 / 0.04 / 0.08 (library θ ≥ 1.02 / ≥ 1.04 / ≥ 1.08). Control: the full library on the
+  same items. Inference: C's default Task 2 mode (`infer(pe)`).
+- *Primary.* Edge fraction = share of items whose predicted θ is the library edge nearest the
+  truth. Verdict: the edge flag is RELIABLE if the edge fraction is ≥ 0.9 in every arm,
+  UNRELIABLE if it is < 0.9 in any arm.
+- *Secondary.* Can the matcher's own outputs flag off-library items? For r* and max_p, the paired
+  AUC of off-library (each arm) against the control on the same maps. A flag is USABLE if
+  AUC ≥ 0.8 for every arm at Δ ≥ 0.04.
+
+**Reading.** Δ = 0.02–0.04 brackets Oh Device A (1.13° vs a 1.10 edge); Δ = 0.08 is the closest
+the grid allows to Ext. Fig. 4b (0.11°).
+
+**Failure modes.** (1) Pseudo-experiments come from the same model the library is built from, so
+this measures off-library behaviour, not the model-vs-reality gap of the real samples; real data
+can only be worse. (2) At Δ = 0.08 the library holds two θ values (top) or two (bottom), so the
+θ choice is coarse. (3) 48 items per arm: an edge fraction carries ±0.04–0.07 binomial error.
+
+## 2026-12-16 — 33. Synthetic off-grid test: edge flag UNRELIABLE, posterior overconfident, r* drops; w0/w1 absorbs the missing θ
+
+**Decided.** (1) For any real sample, a best-match θ is reported only with the statement that the
+matcher does not saturate at the library edge when the truth lies beyond it, and that its
+posterior (max_p, hence σ) stays confident in that case. (2) Extending the grid above 1.10° (the
+stretch goal) is the only way to fit Oh Device A's θ; recommend it to D with this entry as the
+reason. (3) w0/w1 at an edge on the real rows (entry 31) is read as a possible absorber of
+missing physics, not as a measured tunnelling ratio. C's code read-only (d6e6046).
+
+**Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/a_offgrid_synth.py` (4 per cell,
+seeds 9901 / 9951; ~100 s); post-hoc ε and w0/w1 shifts on the top Δ = 0.04 arm inline.
+
+**Metrics.** Control (full library, same maps): θ correct 1.000 (top, 48 items) and 0.958 (bottom);
+median r* 0.975 / 0.972; median max_p 1.00 / 1.00.
+
+| side, Δ | library θ | edge fraction | predicted θ (counts) | median r* (AUC) | median max_p (AUC) |
+|---|---|---|---|---|---|
+| top 0.02 | 1.00–1.08 | 0.625 | 1.08: 30, 1.04: 11, 1.02: 4, 1.00: 3 | 0.939 (0.93) | 0.96 (0.90) |
+| top 0.04 | 1.00–1.06 | **0.062** | 1.04: 21, 1.02: 19, 1.00: 5, 1.06: 3 | 0.928 (0.96) | 0.89 (0.96) |
+| top 0.08 | 1.00–1.02 | 0.729 | 1.02: 35, 1.00: 13 | 0.923 (0.98) | 0.91 (0.91) |
+| bottom 0.02 | 1.02–1.10 | 1.000 | 1.02: 48 | 0.935 (0.83) | 1.00 (0.48) |
+| bottom 0.04 | 1.04–1.10 | 0.562 | 1.04: 27, 1.08: 11, 1.06: 10 | 0.895 (0.96) | 0.99 (0.64) |
+| bottom 0.08 | 1.08–1.10 | 0.833 | 1.08: 40, 1.10: 8 | 0.885 (0.99) | 1.00 (0.53) |
+
+**VERDICT** (entry 32 rules): edge flag **UNRELIABLE** (< 0.9 in 5 of 6 arms); r* as an
+off-library flag **USABLE** (AUC 0.96–0.99 at Δ ≥ 0.04); max_p **NOT USABLE** (AUC 0.53–0.64 on
+the bottom side, median max_p 0.99–1.00 while wrong).
+*Post-hoc (not a verdict), top Δ = 0.04:* mean predicted θ 1.029 against a true 1.10; w0/w1
+shifted by −0.090 on average (−0.10 for every interior pick), ε by −0.44.
+
+**Reading.** (1) With the true θ 0.04 above the library, 94 % of picks land inside the grid, mostly
+0.06–0.08 below the edge: the same failure as Ext. Fig. 4b (1.21° → 1.02, entry 31), now on 48
+labelled items, so that real-data result was not a fluke. (2) The matcher compensates mainly
+through w0/w1 (one grid step down), so a missing θ is not just mis-reported but pushes another
+parameter; every real row sits at w0/w1 = 0.7, which this makes a candidate symptom of the
+model-reality gap rather than a measurement (an inference, untested on real data). (3) The
+posterior stays near-certain while wrong (median max_p ≥ 0.89, ≥ 0.99 on the bottom side), so
+σ from it would under-cover any sample outside the library. (4) r* falls by 0.04–0.09 against the
+in-library control and separates the two well on synthetic data; on real data every r* is
+0.09–0.54 (entry 31) because of the model-reality gap, so an absolute r* threshold does not
+transfer, only within-sample comparisons (as in entry 29) do.
+
+**Failure modes.** (1) Same-model synthetic data: real samples carry the model-reality gap on top,
+so these failure rates are a lower bound. (2) 48 items per arm (binomial ±0.07 at 0.5). (3) The
+non-monotone pattern (Δ = 0.04 worse than 0.08 at the top) is partly the library size: at
+Δ = 0.08 only two θ values remain.
