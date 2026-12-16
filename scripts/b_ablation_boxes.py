@@ -7,10 +7,10 @@ units (gate voltage V, bias mV), so C can turn it into a pixel mask with its own
 
   window      a pinned window (B-6): gate range of the window x bias range of the tracked band
               inside it
-  reset       a reset (B-5): gate range from new-branch onset to old-branch fade (at least the
-              two columns around the switch) x bias range from the bottom to the top energy
-  far_branch  a run of >= 2 columns where the tracked band is more than FAR mV from 0 (B-21's
-              definition; there is no organiser definition)
+  reset       a reset (B-5): gate range switch_nu +- RESET_HALF_NU (B-22; onset..fade spans up to
+              half the map on real data) x bias range from the bottom to the top energy
+  far_branch  a run of >= 2 columns where the tracked band is above +FAR mV, or below -FAR mV
+              (B-21's definition; split by sign in B-22 so no box spans a jump through 0)
 
 Each box is padded by PAD_MV in bias and half a column in gate. Detection runs on the authors'
 nu (B-17: the axis choice that matched all windows) after the cleaning; nu is mapped back to gate
@@ -25,7 +25,7 @@ import cascade_hunters as ch
 from cascade_hunters.io import gate_to_nu
 from ch_team.features import (features, prepare_real, prepare_curvature, band_energy_per_column)
 
-FAR, PAD_MV = 15.0, 2.0
+FAR, PAD_MV, RESET_HALF_NU = 15.0, 2.0, 0.25
 CLEANINGS = {"prepare_real": prepare_real, "prepare_curvature": prepare_curvature}
 
 
@@ -63,10 +63,10 @@ def boxes_for(row, cleaning):
         cols = (nu >= w["start_nu"]) & (nu <= w["end_nu"])
         out.append(box("window", i, w["start_nu"], w["end_nu"], e[cols].min(), e[cols].max()))
     for i, r in enumerate(f.parts["resets"]):
-        lo, hi = sorted([r["onset_nu"], r["fade_nu"]])
-        lo, hi = min(lo, r["switch_nu"] - half), max(hi, r["switch_nu"] + half)
+        lo, hi = r["switch_nu"] - RESET_HALF_NU, r["switch_nu"] + RESET_HALF_NU
         out.append(box("reset", i, lo, hi, min(r["bottom_mV"], r["top_mV"]), max(r["bottom_mV"], r["top_mV"])))
-    for i, (s, t) in enumerate(k for k in runs(np.abs(e) > FAR) if k[1] > k[0]):
+    far = sorted([k for k in runs(e > FAR) if k[1] > k[0]] + [k for k in runs(e < -FAR) if k[1] > k[0]])
+    for i, (s, t) in enumerate(far):
         out.append(box("far_branch", i, nu[s], nu[t], e[s:t + 1].min(), e[s:t + 1].max()))
     return out
 

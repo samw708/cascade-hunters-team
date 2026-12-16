@@ -798,3 +798,27 @@ flips): *not measured* by B — C runs them.
 **Breaks / Task 3.** Bias boxes are in raw bias; C's fitted `de0`/`gamma_tip` shift energies by
 up to ~2.5 mV per unit ν, comparable to the 2 mV padding, so C should apply its own shift when
 masking.
+
+---
+
+### B-22 · 2026-12-16 · Ablation boxes fixed: far branches split by sign, resets ±0.25 ν
+
+**Decision.** Two fixes from C's review of B-21. Far branches: runs where the band is > +15 mV
+and runs where it is < −15 mV are separate boxes. Resets: gate range switch_nu ± 0.25 ν (bias
+still bottom → top energy). Window boxes unchanged. Supersedes B-21's reset and far-branch boxes.
+
+**Why / alternatives.** `runs(|e| > 15)` merged a jump from −20 to +20 mV into one box spanning
+0 mV (5 boxes). Onset → fade spans up to 3.1 ν on real data (about half the map), so masking it
+removes far more than the reset. Fixed width keeps the control masks comparable.
+
+**If wrong.** ± 0.25 ν may cut off part of a genuinely wide overlap; acceptable for exploratory
+ablations (B-21).
+
+**Run.** `./.venv/bin/python scripts/b_ablation_boxes.py --matches /tmp/c_real_matches_40mV_c382b4c.csv
+--out docs/b_ablation_boxes.csv`. Checks inline: far-branch boxes spanning 0 mV: 0; reset box
+width 0.50 ν for all; window rows byte-identical to the B-21 file (`d82985c`).
+
+**Numbers.** 77 boxes (was 72): far branches wong low_res 3, high_res 5, fig3a 5, oh 6 (curv 5),
+choi 7; windows and resets counts unchanged. Ablation results: *not measured* by B.
+
+**Breaks / Task 3.** None new.
