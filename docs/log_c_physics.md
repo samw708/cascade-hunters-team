@@ -206,5 +206,28 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 - **Independent Fable audit notes (not re-run locally):** Claude Fable independently tested `516` extreme-broadening maps (`seed=9191`), reporting `516/516` near and `516/516` coverage for Physics v2 vs. `516/516` near with `5` coverage misses for ML; Fable also traced `pe_4407` showing ML jumped to off-grid `(1.02, 9, 0.9)` (`eps=9` does not exist at `w0w1=0.9`) by `0.0112` > `0.01` slack, while Physics v2 kept every test prediction on-grid.
 - **Physics v2 (`src/ch_team/inference.py` → `submissions/c_physics_v2.csv`)** passed the extreme `2.6×` broadening corner with **`0/360` misses**, tied the ML pilot `1200/1200` on fresh held-out ground truth (`seed=7777`), cleared `480/480` on both `seed=3001` and `seed=3002`, and agrees `240/240` near (`238/240` exact) with ML on the hidden test set — without requiring `torch`, committed weights, or the `clip_gate` shortcut.
 
+---
+
+## 2026-12-16 — Entry 5: Hardened Inference Contract, Reproducible Task 2 Submission & Blind Real-Panel CSV for B/Task 3
+
+### 1. Contract & Release Hardening (`2f9d2a4`, `ec74bf5`)
+- **No silent uniform fallback (`2f9d2a4`):** `infer`, `infer_diagnostics`, and `predict` now raise `NoFitError(ValueError)` whenever `len(gate) < 2`, `len(bias) < 2`, or no axis setting provides sufficient overlap (`oh2021/fig1d`).
+- **Public diagnostics (`infer_diagnostics`):** Returns `(Prediction, AxisFit, dict(r_star=..., at_bound=...))` so A (`a_sample_table.py`) and D (`realdata.py`) do not need to call private helpers or recompute bounds.
+- **Reproducible Task 2 release (`ec74bf5`):** Pinned `cascade-hunters @ git+https://github.com/omniscale-ai/cascade-hunters@51392b21e4997682a851a09e914b40e4bf72238f` in `pyproject.toml`, generated `submissions/submission.csv` (`240` rows) via `./.venv/bin/python scripts/make_submission.py --split test --out submissions/submission.csv`, and verified `cmp -s submissions/submission.csv submissions/c_physics_v2.csv` (`BYTE_IDENTICAL=OK`, `19 passed in 8.47s`).
+
+### 2. Blind Real-Panel Match Table (`scripts/c_real_matches.py` → `docs/c_real_matches.csv`)
+- **Command:** `./.venv/bin/python scripts/c_real_matches.py` (passes only arrays + `panel_meta.gate_to_filling`; `twist_angle_deg`/`twist_angle_note` are never passed).
+- **Pinned mode (`dv_rel_tol=0.01`, `vcnp_tol=0.05 * V_per_nu`, D-024):**
+  - `wong2020/fig1c_low_res`: `th1.06_w0.7_xi10_eps4` (`theta=1.06, eps=4, w0w1=0.7`), `max_p=0.6819`, `r*=0.1983`, `at_bound=[eps, w0w1, gamma_tip]`
+  - `wong2020/fig1c_high_res`: `th1.00_xi10_eps4` (`1.00, 4, 0.8`), `max_p=0.9867`, `r*=0.2869`, `at_bound=[theta, eps]`
+  - `wong2020/fig3a` (AB site, 0.2% strain): `th1.08_w0.7_xi10_eps10` (`1.08, 10, 0.7`), `max_p=0.9085`, `r*=0.5100`, `at_bound=[eps, w0w1, gamma_tip]`
+  - `oh2021/fig1c` (authors `1.13°`, off-grid): `th1.08_w0.7_xi10_eps8` (`1.08, 8, 0.7`), `max_p=0.9989`, `r*=0.3192`, `at_bound=[w0w1]`
+  - `choi2021natphys/fig4a` (AB site): box `(1.06, 9, 0.7)` (top-1 cascade `th1.08_w0.7_xi10_eps10`), `max_p=0.9115`, `r*=0.4251`, `at_bound=[w0w1, gamma_tip]`
+  - `zhang2026/fig1b` (planar junction, `nu_2d` shear dropped): `th1.00_w0.7_xi10_eps4` (`1.00, 4, 0.7`), `max_p=0.9999`, `r*=0.1424`, `at_bound=[theta, eps, w0w1]`
+- **Mandatory Task 3 caveats:**
+  1. `at_bound` on `theta` is **not** an off-grid detector (`oh2021/fig1c` sits at `1.08°` unflagged while authors report `1.13°`, confirmed by Samuel's `a/axis-fit` log 33 showing 94% interior fits at `+0.04°` past the grid edge); **`r*` (`0.14–0.51` real vs. `>= 0.85` synthetic)** is the out-of-model fit-quality indicator.
+  2. `w0w1 = 0.7` and `gamma_tip` sitting at `±2.5` reflect model-reality misspecification rather than physical parameter estimates; real-data `*_sigma` values are invalid and omitted from `c_real_matches.csv`.
+
+
 
 
