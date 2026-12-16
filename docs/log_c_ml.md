@@ -1808,3 +1808,74 @@ fits into the real-data corner (ε 9–10, w0/w1 0.7) is untested. That would be
 **Failure modes.** (1) 20 maps per cell: one miss = 0.05. (2) r* comparability between synthetic and
 real maps (entry 47, failure mode 1). (3) Each profile scales all its families together, so the
 ×6 drops are not attributed to a single family.
+
+## 2026-12-16 — 49. Pre-registration: does heavy calibration-type distortion push synthetic fits into the real-data corner?
+
+**Decided.** Entry 48 left two readings of the real-data fit corner (12 of 15 fits at θ 1.06–1.08,
+ε 9–10, w0/w1 0.7 on |V_b| ≤ 40 mV, entry 41) both open. Either the corner is the model
+compensating for missing physics, or it is what heavy calibration error does to any fit (the ×6
+miscalibrated and mixed profiles reach real-data r*). Test the second directly: generate maps where
+the truth is known and the distortion is calibration-type and heavy, and see where the wrong fits
+go. Fixed here before any of these maps is generated or fitted.
+
+**Command.** `PYTHONPATH=src python scripts/a_corner_synth.py --per-cell 40 --seed 9701` (seed
+unused before). Profiles miscalibrated and mixed; levels ×4 and ×6 nominal; 40 maps per cell
+(160); cascades uniform over all 86; grid wong2020-low, max_nu_gap 0.151, jitter 0.7–1.3. Each map
+fitted twice with the submission pipeline's matcher (C's `CascadeMatcher()` defaults,
+`infer_diagnostics`): cropped to |V_b| ≤ 40 mV (**primary**, the window the real corner appears
+on) and on the full window (secondary). Maps whose true cascade is itself in the corner are
+excluded.
+
+**Metrics.** **not measured** yet. Corner = predicted θ ∈ [1.06, 1.08], ε ∈ [9, 10],
+w0/w1 = 0.7 (entry 41's definition). Only 2 of 86 cascades lie in it, so misses landing at random
+would hit it a few percent of the time. Primary statistic: among the **misses** (not near-hit) at
+×6, both profiles pooled, on the 40 mV crop, the fraction that land in the corner. Correct fits
+sit near their own truth, so the overall rate would understate any pull.
+- **INCONCLUSIVE** if there are fewer than 10 such misses.
+- **CORNER REPRODUCED** if the fraction is ≥ 0.50. Heavy calibration error alone produces the
+  corner, so it cannot be presented as a signature of missing physics.
+- **CORNER NOT REPRODUCED** if the fraction is ≤ 0.15. Calibration error at the strength that
+  matches real r* does not produce the corner, so the corner is a real-data signature beyond the
+  organisers' distortions (physics or other unmodelled effects).
+- **AMBIGUOUS** in between.
+Reported, not verdicts: the same fraction at ×4 and on the full window; the corner rate over all
+fits; the mean ε and w0/w1 shift of the misses (a pull toward high ε / low w0/w1 that falls short
+of the corner is reported as a direction).
+
+**Failure modes.** (1) Real fits used data-derived lever arms with a ±1 % search; synthetic fits use
+the matcher's default synthetic search, so the calibration freedom differs. (2) Synthetic truths
+are uniform over the grid, while real samples sit near θ ≈ 1.07–1.21. A pull toward the
+*nearest* edge would look different here. (3) The test covers only the organisers' distortion
+families. A NOT REPRODUCED verdict says "not these distortions", not "therefore strain".
+
+## 2026-12-16 — 50. Corner test: CORNER NOT REPRODUCED; heavy calibration error does not push synthetic fits into the real-data corner
+
+**Decided.** Record the entry-49 verdict as computed. The fit corner (entry 41) survives as a
+real-data signature: calibration-type distortion at the strength that matches real-data r*
+(entry 48) does not produce it. Task 3 may present the corner as something the organisers'
+distortions do not explain. It does not show what does (entry 49, failure mode 3).
+
+**Command.** `PYTHONPATH=src python scripts/a_corner_synth.py --per-cell 40 --seed 9701` (6 min,
+160 maps; 4 with the true cascade in the corner excluded).
+
+**Metrics.** Primary (|V_b| ≤ 40 mV): near-hit / misses / misses in the corner / all fits in the corner /
+mean Δε and Δw0w1 of the misses:
+- ×4 miscalibrated: 0.92 / 3 / 0 (0.00) / 0.00 / +0.00, −0.000
+- ×4 mixed: 0.97 / 1 / 0 (0.00) / 0.03 / +0.00, −0.100
+- ×6 miscalibrated: 0.55 / 18 / 0 (0.00) / 0.00 / +0.06, +0.011
+- ×6 mixed: 0.30 / 26 / 3 (0.12) / 0.08 / +0.38, −0.004
+**Primary statistic: 3/44 = 0.07 → CORNER NOT REPRODUCED** (≤ 0.15). Secondary (full window, ×6
+pooled misses): 1/34 = 0.03. Real data, for comparison: 12/15 = 0.80 (entry 41).
+
+**Reading.** (1) Under heavy calibration-type distortion the pipeline misses often (near-hit 0.30–0.62
+at ×6), but its misses do not collect at high ε / low w0/w1. The mean ε and w0/w1 shifts of the
+misses are small (|Δε| ≤ 0.38, |Δw0w1| ≤ 0.10), so the errors are not a pull toward the corner.
+(2) With entry 48: heavy calibration error can reproduce the real maps' *low r** but not their
+*corner*. Low r* alone is not evidence of missing physics. The corner, at 0.80 in real data
+against 0.07 here, is evidence that the real maps differ from the theory in a structured way the
+organisers' distortions do not capture. That is consistent with, not proof of, the strain
+reading (C, `log_c_physics` Entry 7). *Post hoc:* the misses were not broken down by θ error.
+
+**Failure modes.** As entry 49: (1) calibration freedom differs between real and synthetic fits;
+(2) synthetic truths are uniform over the grid, not near θ 1.07–1.21; (3) only the organisers'
+distortion families were tested.
