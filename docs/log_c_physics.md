@@ -294,4 +294,14 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 - **Side note (`control_2d_E_shift`):** Mean `Δr*` stays between `-0.0136` and `+0.0043` on windows, reflecting only that low-`E` pixels are matched worse than high-`E`.
 - **Verdict & checks:** No feature class consistently drives the fit. `./.venv/bin/python -m pytest -q` (`24 passed`), `./.venv/bin/python scripts/decisions_gate.py` (`ok (20 entries)`).
 
+---
+
+## 2026-12-16 — Entry 9: Rejected `r*`-Tempered `β` Prototype & Cross-Check Branch Pointer
+
+- **What was tried and rejected (before `2f9d2a4`):** Prototyped tempering `β` by best template correlation on real-data runs (`"panel_meta" in pe`) using `β_eff = β · min(1, g(r*) / g(r_ref))`, `g(r) = r / (1 - r²)`, with pre-measured `r_ref = 0.981` (median `r*` on `120` synthetic hard items, `seed=4545`: p10 `0.954`, p90 `0.995`, min `0.932`), aiming to widen real-data `*_sigma` without changing Task 2 behavior.
+- **Why it failed (measured negative result):**
+  - **Real panels (`r* = 0.20–0.43`):** `β_eff` dropped to `2.0–5.0`, flattening the 86-way posterior (`max_p = 0.015–0.028`, `σ_θ ≈ 0.043–0.047°` ≈ uniform grid spread). That makes `2σ` coverage trivial while letting point estimates drift by noise (`wong2020/fig1c_low_res` pinned shifted `1.06° → 1.08°`), likely because the profile likelihood omits differing `N_eff` across real maps.
+  - **Off-grid synthetic protocol (Sam's rule, `Δ = 0.04°` past grid edge, `48` items/arm, `seeds 9901 / 9951`):** Tempering improved `ε` coverage (`0.688 → 0.917` top, `0.792 → 0.979` bottom) without harming full-library controls (`1.000 / 1.000`), but failed to fix `θ` `2σ` coverage (`top`: `0.000 → 0.000`, `bottom`: `0.021 → 0.062`) because `~0.07°` error beyond the grid boundary is bias outside the hypothesis space, not imprecision inside it.
+- **Decision taken:** Stripped tempering out of `src/ch_team/inference.py` prior to `2f9d2a4`; shipped `NoFitError` and public `infer_diagnostics()` (`r_star`, `at_bound`, `kept_frac`) instead, keeping real-data `*_sigma` untrusted (`D-037 (4)`).
+- **Reproducibility & branch pointer:** The ML neural posterior cross-check (`docs/log_ml_posterior.md`) and standalone tempering script (`scripts/c_tempering_study.py`, subcommands `r0 | offgrid | real | notest | diag`, verified against `2f9d2a4`) live on the read-only branch `c/ml-posterior` (`6f9823c`), intentionally kept unmerged so `main` stays pure NumPy/SciPy without `torch` or model weights. Also note that Day 1 Entry 2 line 124 wording (*"same device as Wong 2020"* for `oh2021/fig1c`) was superseded by the Oh 2021 Methods correction (`docs/task3_explore.md` §4.1: *"Device B is Device A from Ref. 20"*; metadata mismatch noted in `D-036 (4)`, and `Oh Fig. 1f` = `Wong Device A` in A's `docs/log_c_ml.md` entries 25 & 44).
 
