@@ -1325,3 +1325,23 @@ merges a/axis-fit after c/inference takes C's `inference.py` and tests without h
 stub and raises NotImplementedError until c/inference is merged; that is intended. (2) Any
 teammate code importing `posterior`/`box_argmax` from `ch_team.inference` on a/axis-fit must switch
 to `ch_team.a_inference` (none found in this tree).
+
+## 2026-12-16 — 36. Merge check for entry 35: clean, and the merged tree's tests pass
+
+**Decided.** Record the "after" result that entry 35 deferred. Nothing merged; check only.
+
+**Command.** `git merge-tree --write-tree --name-only origin/c/inference a/axis-fit` at 5cabe2d
+(exit 0); the resulting tree unpacked with `git archive | tar -x` into a temporary folder and
+`PYTHONPATH=<tmp>/src pytest -q tests` run there; folder deleted after.
+
+**Metrics.** Simulated merge of a/axis-fit (5cabe2d) onto origin/c/inference (d6e6046): **0
+conflicts** (before entry 35: 2). Merged tree: `src/ch_team/inference.py` is C's (CascadeMatcher
+present), `src/ch_team/a_inference.py` is A's (box_argmax present), tests are C's
+`test_inference.py` plus A's `test_a_inference.py`; **32 passed**.
+
+**Reading.** a/axis-fit can be merged right after c/inference without hand-resolution, as long as
+neither side touches the other's files before then.
+
+**Failure modes.** (1) Checked against c/inference at d6e6046; if C pushes more changes to files A
+also changed, re-run the check. (2) The check covers git conflicts and the unit tests, not a full
+end-to-end submission run on the merged tree.
