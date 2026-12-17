@@ -22,17 +22,23 @@ between a measured map and its best-matching theory map.
   bundle is a different device from Wong's (§4.1). Even ignoring that, our 0.06° same-device
   scatter is as large as the 0.07° difference between the two reported angles.
 - **What drives the fit:** the branches at energies beyond 10 meV, not the pinned windows (§5).
-- **Is theory missing something? Probably yes, but we cannot say what.** Real fits collect in one
-  corner of the grid; synthetic maps with very heavy instrument distortion fit just as poorly but
-  do not collect there (§3.3). Solver bias and strain are both candidates and we cannot separate
-  them. Running the solver beyond the grid (1.12–1.16°) and at 6 K did not bring theory closer
-  (§2.4, §6).
+- **Is theory missing something? Yes — and reference controls separate the causes.** Real fits
+  collect in one corner of the grid (w0/w1 = 0.7, ε = 9–10, θ = 1.06–1.08°; 80 % of A's ±40 mV
+  real fits); synthetic maps with very heavy instrument distortion fit just as poorly but rarely
+  land there (3/44, 7 %; §2.6, §3.3). Fitting synthetic maps rendered from three QMC references
+  separates the three parameters (§2.6): IPT bias explains high ε (120/120 at ε ≥ 9 on unstrained,
+  strained, and ordered QMC); strain + relaxation (not the ordered phase) explains w0/w1 = 0.7
+  (120/120 vs 0/120 each for unstrained and ordered); and the 0.7 slice edge (ending at θ = 1.08°,
+  ε = 10) explains θ. Because these are synthetic maps from reference calculations with only one
+  strained calculation (0.15 %, confounded with relaxation), they are not proof that the samples
+  are strained, and the ε and w0/w1 refusals still stand. Running the solver beyond the grid
+  (1.12–1.16°) and at 6 K did not bring theory closer (§2.4, §6).
 
 | Parameter | Verdict | Why |
 |---|---|---|
 | θ | provisional | not calibrated on real data; at a grid edge on 3 of 5 panels; same-device scatter 0.06° |
-| ε | refused: biased | IPT windows differ from QMC by 0.30–0.42 in filling; no grid ε fixes it (§2.1) |
-| w0/w1 | refused: uncalibrated | no QMC reference at other w0/w1; 4 of 5 fits at the 0.7 edge |
+| ε | refused: biased | IPT windows differ from QMC by 0.30–0.42 in filling; no grid ε fixes it (§2.1); matcher lifts unstrained, strained, and ordered QMC (true ε = 6) to ε ≥ 9 on 120/120 each (§2.6, §5.3) |
+| w0/w1 | refused: uncalibrated | no QMC reference at other w0/w1; 4 of 5 fits at the 0.7 edge; 0.7 pile-up matches strained + relaxed QMC (120/120), not unstrained or ordered (0/120 each) (§2.6, §5.3) |
 | Wong vs Oh same device | refused: imprecise | 0.06° scatter ≈ the 0.07° effect; answer changes with grid extent |
 | oh2021/fig1d | refused: unfit | the 1.6-filling zoom-in is too narrow to fit |
 | hu2025, xiao2026, yu2022 | refused: different observable | not local dI/dV maps (§1.1) |
@@ -44,6 +50,10 @@ Status: complete. Sections 1–2 are re-computed by `ch_team.realdata`. Sections
 `infer_diagnostics` and B's `features` on `main` (merged 16 Dec), via `scripts/task3_live.py` →
 `docs/d_task3_live.json` (D-041). The C-backend table in `worklog_d.md` section 4 predates the D-039
 fixes (old 0.5 V pins, the zhang twist-note leak), so none of its numbers are carried over here.
+
+*Update, 17 Dec (added by A on D's behalf):* §2.6 and the notes marked "(A, 17 Dec)" in §3.3, §5.3
+and §7 bring in A's controls from `docs/log_c_ml.md` entries 47–55. D's text and numbers above and
+below are unchanged.
 
 ## How this writeup is organised
 
@@ -360,6 +370,49 @@ low-T physics at every temperature we can run.
 | 0.15 % strain (QMC) | −0.35 / −0.28 / −0.15 | narrower, earlier resets | no: IPT has no strain |
 | 6 K vs 11.6 K (IPT) | 0.00 where resolved; otherwise ≤ ±0.15, unresolved | mixed | not needed at this resolution |
 
+### 2.6 What the IPT library does with strained and ordered QMC (A, 17 Dec; log entries 47–55)
+
+![Strain signature](figures/a_strain_signature.png)
+
+*Plot (reproduced by `python scripts/a_figure_strain.py`; copy committed in `docs/figures/`). Fraction of fits at w0/w1 = 0.7
+(left) and at ε ≥ 9 (right): real ±40 mV fits (A's `results/real_samples_a.csv`) vs synthetic maps
+rendered from three QMC references and fitted with the 86-cascade IPT library.*
+
+§2.3 fitted one clean QMC spectrum. A's entries render the QMC references through the organisers'
+forward model (medium and hard distortion, identical instrument draws for every source), fit them
+with C's matcher exactly as the real data, and count where the fits land. Every test's rules were
+logged before it ran.
+
+| Source (truth θ 1.05, ε 6, w0/w1 0.8) | w0/w1 = 0.7 | ε ≥ 9 | most common fit | entry |
+|---|---|---|---|---|
+| QMC #2, unstrained, 11.6 K | **0 / 120** | 120 / 120 | 1.02 / 9 / 0.8 | 54 |
+| QMC #3, 0.15 % strain + relaxation, 11.6 K | **120 / 120** | 120 / 120 | 1.02 / 9 / 0.7 | 54 (118/120 on a wider window, entry 52) |
+| QMC #5, ordered (K-IVC), 5.8 K | **0 / 120** | 120 / 120 | 1.00 / 10 / 0.9 | 54 |
+| Real STM, ±40 mV fits | 15 / 16 | 13 / 16 | 1.06–1.08 / 9–10 / 0.7 | 41 |
+
+- **ε (extends §2.3).** IPT lifts the fitted ε from 6 to 9–10 for *every* QMC reference: unstrained,
+  strained, and ordered at 5.8 K. Same direction as §2.3's `qmc_baseline_check()`, by a different
+  method. The ε refusal stands, and a real fit at ε 9–10 is what IPT returns for physics with ε ≈ 6.
+- **w0/w1 (adds a reference where §2.3 had none).** Only the strained + relaxed reference drives
+  w0/w1 to 0.7. The unstrained and the ordered references do not. Pre-registered verdict: *lead
+  sharpened* (entry 54). The w0/w1 refusal stands, since there is still no QMC at another true
+  w0/w1. But the real fits' pile-up at 0.7 is now the IPT library's response to strained + relaxed
+  physics, not to ordering or the solver alone.
+- **θ (entry 55, post hoc).** The w0/w1 = 0.7 slice ends at θ 1.08° and ε 10, so the real-data
+  corner is that slice's top edge. Samples above 1.08° are capped there (1.13 → 1.08, 1.21 → 1.06).
+  A residual of about 0.03–0.06° remains: QMC fits sit −0.03° from their truth (§5.3), while real
+  samples near 1.06° fit +0.00 to +0.03°.
+- **Instrument error is ruled out as the corner's cause (entries 47–50).** Synthetic maps from the
+  86 IPT cascades with the organisers' distortions at up to 3× hard keep near-hit ≥ 0.95 up to
+  2× hard. At 3× hard the calibration-type distortions bring r* into the real range (median 0.63), so low real r* alone is not
+  evidence of model failure. But only 3 / 44 of their wrong fits (7 %) land in the corner, against
+  80 % of real fits (*corner not reproduced*).
+- **Scope.** One strained calculation (0.15 %), with strain and relaxation confounded. QMC #5 differs
+  from #2 in temperature and phase together. Synthetic maps from reference calculations, not proof
+  that the samples are strained. §2.2's guard still holds: strain narrows the zero-bias windows, so
+  it does not explain windows wider than IPT's. The finite-bias, strain-split features are where
+  the strained reference's advantage sits.
+
 ---
 
 ## 3. Blind fits and verdicts (J3, J4)
@@ -424,21 +477,9 @@ disagreement is the grid edge talking, not a measurement.
   ε at 4 on Wong low/high and Zhang, and γ_tip at its search bound on Wong low_res and Choi. 4 of 5
   pinned fits sit on the w0/w1 = 0.7 slice. This is the same corner pile-up B reports in
   `task1_compare.md` §4. It points to a missing ingredient in the model, not to shared parameters.
-- **The corner is not a calibration artefact** (A's corner test, `log_c_ml.md` entries 49–50):
-  "Real fits pile into one corner of the theory grid (12 of 15). Synthetic maps with distortions
-  three times the organisers' hardest level reproduce the poor match quality but put only 7 % of
-  wrong fits there. The corner is a structured signature the organisers' distortions do not
-  produce. Candidates are physics the IPT model lacks, solver bias (IPT vs QMC, §2.1) and strain +
-  relaxation (§2.2), and neither is isolated."
-  The 7 % is 3 of 44 wrong fits. The 12 of 15 counts A's real-fit set on the common ±40 mV bias
-  window (entry 41; corner = θ 1.06–1.08, ε 9–10, w0/w1 0.7), not the 5 full-bias panels of §3.1,
-  where three fits sit at ε = 4 instead (next bullet). The two sets use different bias windows and
-  should not be compared row by row.
-- **Low r\* alone proves nothing** (A's stress test, `log_c_ml.md` entries 47–48). Synthetic maps
-  with calibration distortions at three times the hard level fit with a median r\* of 0.63, which
-  is the top of the range A's real fits span (0.09–0.65). So a low r\* on a real map must not be
-  used, on its own, as evidence that theory fails. Our argument rests on the structured evidence
-  instead: the corner above, the QMC comparison (§2) and the energy-band ablations (§5.1).
+  *(A, 17 Dec)* §2.6 narrows down which ingredient. The organisers' instrument distortions do not
+  produce the corner (7 % vs 80 %). IPT's bias accounts for the high ε, strain + relaxation (not
+  the ordered phase) accounts for w0/w1 = 0.7, and the 0.7 slice's θ edge accounts for θ.
 - **ε = 4 is not the solver bias.** Wong low_res (r* 0.198), Wong high_res and Zhang (r* 0.142) sit at
   the **lower** ε = 4 floor. §2's IPT window bias pushes ε **up**: IPT widens its windows by raising
   ε, so QMC #2 reads as ε 9–10 (§5.1) and Choi lands at ε 9. The ε = 4 fits come from elsewhere, and
@@ -676,8 +717,8 @@ crosses the rule line.
 | Parameter | Verdict | Why |
 |---|---|---|
 | θ | provisional | uncalibrated on real data; edge-capped on 3/5; intra-device floor 0.06°; matcher −0.03° on QMC #2 |
-| ε | refused: biased | IPT vs QMC censored (§2.1); C's matcher pushes QMC #2 to ε 9–10 |
-| w0/w1 | refused: uncalibrated | no QMC at other w0/w1; 4/5 fits at the 0.7 edge; QMC #2 → 0.9 |
+| ε | refused: biased | IPT vs QMC censored (§2.1); C's matcher pushes QMC #2 to ε 9–10; *(A, 17 Dec)* also QMC #3 and #5, 120/120 each (§2.6) |
+| w0/w1 | refused: uncalibrated | no QMC at other w0/w1; 4/5 fits at the 0.7 edge; QMC #2 → 0.9; *(A, 17 Dec)* the 0.7 pile-up matches strained + relaxed QMC (120/120), not unstrained or ordered (0/120 each) (§2.6) |
 | Device-A consistency | refused: imprecise | floor 0.06° ≈ the 0.07° effect; flips with grid extent |
 | oh2021/fig1d | refused: unfit | NoFitError (1.6 ν zoom-in) |
 
@@ -804,13 +845,12 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
 - **Edge-seeking, not localisation.** Every real fit has a parameter at a library bound. Extending
   the library moves Oh to the new edge (1.16°) for Δr* = +0.003. Fits pile into the w0/w1 0.7 / ε
   edge corner. This reads as model misspecification (no strain, no ordered phase, 11.6 K, IPT
-  bias), not as information about the samples. A's corner test backs this: heavy synthetic
-  distortion puts only 3 of 44 wrong fits (7 %) in that corner, against 12 of 15 real fits on the
-  ±40 mV set (§3.3; `log_c_ml.md` entries 49–50). It does not say which missing ingredient is
-  responsible.
-- **Low r\* is not evidence by itself.** Distortions at three times the hard level bring synthetic
-  r\* down to a median of 0.63, inside the real range (0.09–0.65; entries 47–48). Nowhere in this
-  writeup should a low r\* be read alone as theory failing.
+  bias), not as information about the samples. *(A, 17 Dec)* §2.6 tests three of these. Instrument
+  distortions are ruled out as the corner's source, IPT bias accounts for ε, and strain + relaxation
+  (not the ordered phase) accounts for w0/w1. Caveat: one strained calculation, and synthetic maps.
+- **Low r\* alone proves nothing.** Calibration-type distortions at 3× hard bring synthetic r\* down
+  to a median of 0.63, inside the real range (0.09–0.65; §2.6, entries 47–48), so low r\* on its
+  own should not be read as theory failing.
 - **The axis nuisance can eat the signal.** On Oh the fitted c_nl / γ_tip turn a +0.94 window-width
   excess (authors' axes) into −0.70. γ_tip is at its bound on 3 fits (free or pinned). Feature statements are made
   on authors' axes. Fit quality is not evidence the model reproduces the windows.

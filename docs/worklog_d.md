@@ -700,4 +700,17 @@ localise Oh A; independent θ must come from gate calibration.
 
 Added an executive summary and verdict table at the top of `task3_explore.md`; committed the three
 Task 3 figures under `docs/figures/task3/` so the image links work on GitHub; folded in A's log
-entries 46–50 (r* caveat, corner test), B-29 and a pointer to D-042; added the summary above.
+entries 46–55 (originally 46–50, updated after merging `origin/main` / PR #18), B-29 and a pointer
+to D-042; added the summary above.
+
+Merged `origin/main` (`9b90412`, including PR #18): kept `main`'s `(A, 17 Dec)` entries 47–55 text
+in §3.3 and §7 (retaining the note in §7 that low `r*` alone proves nothing), updated the executive
+summary bullet and the `ε` and `w0/w1` rows of the top verdict table to match §2.6 and §5.3, and
+generated + copied `a_strain_signature.png` into `docs/figures/` so all four Task 3 plots render on
+GitHub.
+
+```bash
+.venv/bin/python scripts/a_figure_strain.py   # wrote figures/a_strain_signature.png (121K)
+.venv/bin/python scripts/decisions_gate.py    # decisions gate: ok (42 entries)
+.venv/bin/python scripts/log_gate.py          # log gate: ok (55 entries)
+```

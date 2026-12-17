@@ -67,6 +67,8 @@ hackathon, with citation, and never commit them.
 | 44–46 | same-device pinned-window spacing test (rule by A, extraction by B, verdict in 46) | B's `scripts/b_window_centres.py` at b/features 1256df3: `--wong fig1c_high_res`, `--wong fig1c_low_res`, `--fig1f ~/ch-data-scout/oh2021_zenodo/fig1f`, each with `--v-cnp 1.36 --dv-per-nu 9.400`; scoring by hand from entry 44's rule | B's script, external |
 | 47–48 | stress test beyond the hard level (breaking point, σ honesty, nuisances vs real r*) | `PYTHONPATH=src python scripts/a_stress_synth.py --per-cell 20 --seed 9601` | — |
 | 49–50 | corner test: does heavy calibration error push fits into the real-data corner? | `PYTHONPATH=src python scripts/a_corner_synth.py --per-cell 40 --seed 9701` | — |
+| 51–52 | strain or solver: QMC references (unstrained vs strained + relaxed) fitted with the IPT library | `PYTHONPATH=src python scripts/a_strain_corner.py --per-cell 15 --seed 9851` | — |
+| 53–54 | strain vs ordering: QMC #2 / #3 / #5 fitted with the IPT library on a narrower window | `PYTHONPATH=src python scripts/a_order_corner.py --per-cell 15 --seed 9881` | — |
 
 Figures: `PYTHONPATH=src python scripts/a_figures.py --twist-data ~/ch-data-scout/wong2020 --choi-work ~/ch-data-scout/choi2021/extracted`
 (writes `figures/a_*.png`, git-ignored).
