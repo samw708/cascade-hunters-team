@@ -1879,3 +1879,206 @@ reading (C, `log_c_physics` Entry 7). *Post hoc:* the misses were not broken dow
 **Failure modes.** As entry 49: (1) calibration freedom differs between real and synthetic fits;
 (2) synthetic truths are uniform over the grid, not near θ 1.07–1.21; (3) only the organisers'
 distortion families were tested.
+
+## 2026-12-17 — 51. Pre-registration: strain or solver? Which QMC reference, fitted with the IPT library, lands in the real-data corner
+
+**Decided.** Entry 50 showed that the real-data fit corner (12/15 at θ 1.06–1.08, ε 9–10,
+w0/w1 0.7, |V_b| ≤ 40 mV) is not produced by the organisers' instrument distortions. The team's
+evidence on its cause is mixed. C's strain test favours a strained reference at low energy. D's
+`strain_control()` finds strain *narrows* pinned windows while real windows are *wider* (B-28). The
+fig3a "beats the whole library" comparison is not like-for-like (B-28). And the strained reference
+also includes lattice relaxation. So "strain is the likely cause" is not established; the
+presentation text is corrected to "cause open". Test it directly: the organisers supply two
+accurate CT-QMC reference cascades at the same settings, unstrained (cascade_plot_2) and
+0.15 % strained + relaxed (cascade_plot_3). Render both through the organisers' forward model, fit
+them with the IPT library exactly as the real data, and see which lands in the corner. Fixed here
+before either source is rendered or fitted.
+
+**Command.** `PYTHONPATH=src python scripts/a_strain_corner.py --per-cell 15 --seed 9851` (seed
+unused before). Sources loaded as C's `scripts/c_qmc_strain_j1.py:load_qmc_cascade` (A_total as the
+f channel, A_c = 0), truth θ 1.05, ε 6, w0/w1 0.8, ν −4..4. Organisers' levels ×1 (medium) and ×2
+(hard), all four profiles, 15 maps per cell (120 per source, 240 total). The **same instrument draws
+for both sources** (same seeds per cell), so only the physics differs. Grid wong2020-low,
+max_nu_gap 0.151, jitter 0.7–1.3. Matcher: C's `CascadeMatcher()` defaults (the 86-cascade IPT
+library, the submission pipeline). Fitted on |V_b| ≤ 40 mV (**primary**) and the full window
+(secondary).
+
+**Metrics.** **not measured** yet. Corner as entry 41. The truth (ε 6, w0/w1 0.8) is far from the
+corner, so every fit counts. Primary statistic: corner fraction per source on the 40 mV crop.
+- **STRAIN/RELAXATION REPRODUCES THE CORNER** if strained ≥ 0.50 and unstrained ≤ 0.15.
+- **SOLVER DIFFERENCE** if both ≥ 0.50. The IPT library misfits accurate QMC physics into the
+  corner with or without strain, so the corner reflects IPT's approximation, not strain.
+- **NEITHER** if both ≤ 0.15. Neither reference reproduces the corner and its cause stays open
+  (for example ordering below ~10 K, entries 29 and 38, or effects outside both references).
+- **AMBIGUOUS** otherwise (including unstrained ≥ 0.50 with strained low).
+Reported, not verdicts: per-cell corner counts, the most common fits and median r* per source, and
+the full-window fractions. Real data for comparison: 12/15 = 0.80.
+
+**Failure modes.** (1) One strained calculation (0.15 %, relaxed) at one θ and ε: a NEITHER does not
+exclude other strain values, and strain and relaxation cannot be separated. (2) QMC spectra come
+from analytic continuation and carry its artefacts. (3) A_c = 0 for QMC (C's convention), so the
+forward model's "c weight at tip" family only rescales. (4) The truth θ = 1.05 lies between grid
+points 1.04 and 1.06, so θ alone may land on 1.06; the corner also needs ε 9–10 and w0/w1 0.7,
+far from the truth.
+
+## 2026-12-17 — 52. Strain or solver: NEITHER reproduces the corner as defined, but the two halves of its pattern split between solver and strain (post hoc)
+
+**Decided.** Record the entry-51 verdict as computed: **NEITHER**. Neither QMC reference, fitted with
+the IPT library, lands in the corner as entry 41 defined it, so the corner's cause is not established
+and the presentation keeps "cause open". The pattern of the misfits is striking. It is recorded
+below as post hoc and hypothesis-generating. It is not a validation, because the definition that
+would make it one was chosen after seeing the data.
+
+**Command.** `PYTHONPATH=src python scripts/a_strain_corner.py --per-cell 15 --seed 9851` (10 min,
+240 maps, no `NoFitError`). Post-hoc count on `results/real_samples_a.csv`: real ±40 mV fits with
+ε 9–10 and w0/w1 0.7, ignoring θ.
+
+**Metrics.** Truth for both sources: θ 1.05, ε 6, w0/w1 0.8.
+
+| source | corner (40 mV) | most common fit (40 mV) | median r* (40 mV) | corner (full) | most common fit (full) |
+|---|---|---|---|---|---|
+| unstrained QMC | **0/120** | 1.02 / 9 / 0.9 (111×); 1.02 / 7 / 0.9 (8×) | 0.829 | 0/120 | 1.02 / 9 / 0.9 (115×) |
+| strained + relaxed QMC | **0/120** | **1.02 / 10 / 0.7 (118×)**; 1.02 / 7 / 0.9 (2×) | 0.719 | 0/120 | 1.02 / 10 / 0.7 (116×) |
+
+0 in the corner in every one of the 8 cells for both sources. **Verdict (entry-51 rules): NEITHER**
+(both ≤ 0.15). Real data: 12/15 (entry 41). In the CSV (16 rows with variants), 13 rows have ε 9–10
+and w0/w1 0.7, and all 13 also have θ 1.06–1.08.
+
+**Reading.** *Post hoc, not a verdict:*
+(1) **ε.** The IPT library fits *both* accurate references at ε 9–10 (truth 6). Fitting QMC physics
+with IPT raises ε regardless of strain, which matches the high-ε half of the real corner. This
+points at the solver difference (IPT vs QMC, D's `qmc_bias()`).
+(2) **w0/w1.** Only the strained + relaxed reference drives w0/w1 to 0.7 (118/120 vs 0/120 for
+unstrained), which matches the low-w0/w1 half of the real corner.
+(3) **θ.** Both sources fit at θ 1.02 (truth 1.05), not 1.06–1.08. The corner's θ range most likely
+reflects the real samples' own angles (~1.06–1.13°) rather than a pull. Entry 41 defined the
+corner with θ included, and a test with truth at 1.05 could not reach it. In hindsight that was a
+design flaw: the definition should have been θ-free.
+(4) Taken together: IPT's approximation lifts ε, strain + relaxation lowers w0/w1, and the two
+together give the real corner's (ε 9–10, w0/w1 0.7). Under the θ-free definition the strained
+reference would score 118/120 and the unstrained 0/120. That definition was chosen after seeing
+these numbers, so it is a lead for a future pre-registered test on independent data, not a result.
+It also conflicts in part with D's `strain_control()`: strain narrows pinned windows, while real
+windows are wider (B-28).
+
+**Failure modes.** As entry 51: (1) one strained calculation, with strain and relaxation
+confounded; (2) analytic-continuation artefacts; (3) A_c = 0; (4) truth θ fixed at 1.05.
+(5) Synthetic QMC maps still reach r* 0.72–0.83, above the real 0.09–0.65, so these references
+explain the corner's ε and w0/w1 but not the real maps' full mismatch.
+
+## 2026-12-17 — 53. Pre-registration: is entry 52's lead specific to strain? Strain vs ordering on a narrower window
+
+**Decided.** Entry 52's post-hoc lead says IPT's approximation lifts ε, and strain + relaxation (not
+the solver) is what drives w0/w1 to 0.7. Test it on things that lead has not seen. (a) Replicate on
+a different gate window and seed. (b) Add a third, independent reference: QMC #5, the *ordered* phase
+(K-IVC at ν = ±2, K-IVC + VP at ±1, K-IVC at 0) at 5.8 K, unstrained (for_ai.pdf). Our temperature
+test pointed to low-temperature ordering as a candidate (entries 29, 38), so ordering is the natural
+rival explanation for the w0/w1 half. Fixed here before any map from these sources is fitted on
+this window. #5 has not been fitted at all; #2 and #3 only on entry 51's full-range window.
+
+**Command.** `PYTHONPATH=src python scripts/a_order_corner.py --per-cell 15 --seed 9881` (seed unused
+before). Sources: #2 (0 %, 11.6 K), #3 (0.15 % + relaxation, 11.6 K), #5 (0 %, 5.8 K, ordered;
+ν −2.55..0 mirrored by its README rule, ν → −ν, ω → −ω, identical to `cascade_hunters.io.mirrored`;
+the single +0.04 point dropped). #5 covers |ν| ≤ 2.55, so every arm uses the same gate grid,
+−20..20 V in 41 points (about |ν| ≤ 2.1 at the nominal 9.5 V/ν), with max_nu_gap 0.251 because #5's
+ν steps reach 0.200. Bias grid as wong2020-low. Organisers' levels ×1 and ×2, four profiles,
+15 maps per cell, **identical instrument draws for the three sources**. Matcher: C's
+`CascadeMatcher()` defaults, fitted on |V_b| ≤ 40 mV.
+
+**Metrics.** **not measured** yet. Primary statistic: the fraction of fits with w0/w1 = 0.7, per
+source. Rules, in order:
+- **LEAD NOT REPLICATED** if #3 < 0.50.
+- **LEAD WEAKENED** if #5 ≥ 0.50: ordering also lowers w0/w1, so the w0/w1 half is not specific to
+  strain.
+- **LEAD SHARPENED** if #2 ≤ 0.15 and #5 ≤ 0.15: among these references, w0/w1 = 0.7 comes only with
+  strain + relaxation.
+- **AMBIGUOUS** otherwise.
+Secondary (reported, not a verdict): the fraction with ε ≥ 9 per source; entry 52's lead predicts
+≥ 0.50 for #2 and #3. Also the full-corner fraction, the most common fits and median r*.
+
+**Failure modes.** (1) #5 differs from #2 in temperature (5.8 vs 11.6 K) *and* phase, so a result
+on #5 is about cold ordered physics, not ordering alone. (2) One strained calculation, with strain
+and relaxation confounded (entry 51). (3) The narrower window (|ν| ≲ 2.1) removes the |ν| > 2
+resets, so it is a different test from entry 51, not a re-run. (4) A_c = 0 and analytic-continuation
+artefacts, as before. (5) Even a SHARPENED verdict rests on three reference calculations and
+explains the corner's pattern, not the real maps' full mismatch (entry 52, failure mode 5).
+
+## 2026-12-17 — 54. Strain vs ordering: LEAD SHARPENED; w0/w1 = 0.7 comes only with strain + relaxation, and IPT lifts ε for every QMC reference
+
+**Decided.** Record the entry-53 verdict as computed. Entry 52's lead becomes a pre-registered
+result, within the three references tested. Fitted with the IPT library, (1) only the strained +
+relaxed reference drives w0/w1 to 0.7, and (2) every accurate QMC reference (unstrained, strained,
+ordered at 5.8 K) is fitted at ε ≥ 9 against a true ε of 6. The real-data corner's (ε 9–10,
+w0/w1 0.7) is therefore what the IPT library returns for strained + relaxed physics. Task 3 may say
+so, with the scope below. The corner's θ (1.06–1.08) is not explained by this test (entry 52,
+reading 3).
+
+**Command.** `PYTHONPATH=src python scripts/a_order_corner.py --per-cell 15 --seed 9881` (8 min, 360
+maps, no `NoFitError`).
+
+**Metrics.** Fractions over 120 fits per source (|V_b| ≤ 40 mV, gate −20..20 V):
+
+| source | w0/w1 = 0.7 | ε ≥ 9 | full corner | median r* | most common fits |
+|---|---|---|---|---|---|
+| #2 unstrained, 11.6 K | **0.00** | 1.00 | 0.00 | 0.903 | 1.02/9/0.8 (67), 1.02/9/0.9 (31), 1.04/9/0.8 (20) |
+| #3 strained + relaxed, 11.6 K | **1.00** | 1.00 | 0.00 | 0.774 | 1.02/9/0.7 (120) |
+| #5 ordered, 5.8 K | **0.00** | 1.00 | 0.00 | 0.857 | 1.00/10/0.9 (86), 1.02/9/0.9 (28), 1.04/10/0.9 (5) |
+
+**Verdict (entry-53 rules): LEAD SHARPENED.** #3 = 1.00 ≥ 0.50, #2 = 0.00 and #5 = 0.00 ≤ 0.15.
+Secondary: ε ≥ 9 in 1.00 / 1.00 / 1.00 of fits, as entry 52's lead predicted for #2 and #3, and
+also for #5.
+
+**Reading.** (1) **ε.** IPT's approximation lifts the fitted ε from the true 6 to 9–10 for every QMC
+reference tested, whether unstrained, strained or ordered, at 11.6 or 5.8 K. D's `qmc_bias()` found
+the same direction with a different method (best IPT template for #2: ε 10, `task3_explore.md`
+§2.3). Two methods agree. The real samples' fitted ε 9–10 is therefore not evidence of weak
+screening; it is about what IPT returns for physics with ε near 6. (2) **w0/w1.** Lowering w0/w1 to
+0.7 is specific to the strained + relaxed reference. It replicated on a different window and seed
+(entry 51: 118/120; here 120/120), and cold ordered physics does not produce it. (3) Together: the
+real corner's (ε 9–10, w0/w1 0.7) is what this IPT library returns for strained + relaxed physics.
+That is consistent with the 0.1–0.4 % heterostrain measured in these devices (entry 25).
+(4) *Not resolved:* the corner's θ; D's finding that strain narrows pinned windows while real
+windows are wider (B-28); and the remaining r* gap (synthetic 0.77–0.90 vs real 0.09–0.65).
+
+**Failure modes.** (1) Three reference calculations, one of them strained (0.15 %), with strain and
+relaxation confounded: "strain" here means "strain + relaxation at 0.15 %". (2) The ordered
+reference differs from #2 in temperature and phase together. (3) Synthetic maps from reference
+calculations, not real data. The result says what the IPT library does to these physics, not that
+the real samples are strained. (4) w0/w1 = 0.7 is the grid's lowest value, so "0.7" means "at or
+below 0.7".
+
+## 2026-12-17 — 55. The corner's θ is mostly grid geometry: the w0/w1 = 0.7 slice ends at θ 1.08 and ε 10 (desk reading, post hoc)
+
+**Decided.** Entry 54 left the corner's θ (1.06–1.08) unexplained. Read it from facts already in hand:
+the library's layout and the authors' angles. No new run and no new data. It is labelled post hoc,
+because the reading was formed after entries 52–54.
+
+**Command.** `cascade_hunters.theory_index()` per w0/w1 slice; `results/real_samples_a.csv`
+columns `theta_authors_check_only`, `theta_40mV`, `eps_40mV`, `w0w1_40mV`.
+
+**Metrics.** Library slices: w0/w1 0.7 has θ 1.00–**1.08** and ε 4 / 6 / 8 / **10**; w0/w1 0.8 has θ
+1.00–1.10 and ε 4–10; w0/w1 0.9 has θ 1.00–1.10 and ε 4 / 6 / 8 / 10. The corner (θ 1.06–1.08,
+ε 9–10, w0/w1 0.7) is therefore the top-θ, top-ε edge of the w0/w1 = 0.7 slice. Real ±40 mV fits
+against the authors' angles:
+- Wong fig1c, fig3a, fig3b (authors 1.05–1.06) → 1.06–1.08; Choi fig4a, f–i (1.06–1.07) → 1.06–1.08.
+  Fitted minus authors' angle: +0.00 to +0.03.
+- Wong ext4b (1.21) → 1.06; Oh fig1c, Oh A (1.13) → 1.08 (ε 8, outside the corner). Capped below the
+  authors' angle.
+- Wong ext4a (0.85, not blind) → 1.00, the bottom edge.
+- Synthetic QMC references (truth 1.05, entries 51–54) → 1.00–1.04, mostly 1.02. Fitted minus true
+  angle: about −0.03.
+
+**Reading.** *Post hoc:* (1) Once strain + relaxation pulls w0/w1 to 0.7 (entry 54) and IPT's bias
+pulls ε to the top of the grid (entry 54), the largest θ the fit can report is 1.08. So samples above
+1.08° are capped (1.13 → 1.08, 1.21 → 1.06), and samples near 1.06° land near their own angle.
+Together with entry 54, this accounts for the corner's position in all three parameters: strain sets
+w0/w1, the solver sets ε, and the slice edge plus the samples' own angles set θ. (2) *Residual, not
+explained:* the QMC references fit about 0.03° *below* their angle, while real samples near
+1.06° fit 0.00–0.03° *above* theirs, a gap of about 0.03–0.06° (two to three grid steps, about one
+to two times the reported twist disorder σθ ≈ 0.025°). Candidate causes: calibration (real fits use
+data-derived lever arms), the samples' strain differing from 0.15 %, or the authors' angles
+themselves (±0.01–0.02°). None was tested.
+
+**Failure modes.** (1) Desk reading on entry-41 fits; nothing new was measured. (2) The authors' angles
+are a check only, never an input; their own uncertainty (±0.01–0.02°) is comparable to the residual.
+(3) Two high-angle samples behind the "capped" reading, one of which (Oh A) is outside the corner.
