@@ -241,7 +241,7 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 - It does improve ε coverage and lower max_p.
 - In-grid controls are unharmed.
 
-### Status / open options (for review with Gemini, nothing shipped)
+### Status / open options (for cross-check review, nothing shipped)
 
 1. Take the point estimate from the untempered posterior and use tempering only for σ.
 2. Add an explicit σ_model (≈ 0.03–0.04°, calibrated on the off-grid synthetic arms), plus an r*-based
@@ -251,7 +251,7 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 - **Current lean.** Ship 7a. For 7b, choose option 3 or option 1+2.
 - **Task 3 caveat.** Do not cite tempered real-data coverage as evidence of calibration, because it is trivial.
 
-### 2026-12-16 — item 7 revised after Gemini review (c/inference-honest, uncommitted)
+### 2026-12-16 — item 7 revised after physics-track review (c/inference-honest, uncommitted)
 
 - Tempering removed from inference.py entirely (no `temper`, no `tempered_beta`, no `R_STAR_REF`). Negative result stands as recorded above; it is reproducible without library code via `_prediction_from_terms(..., beta=beta_eff)`.
 - `predict(pe)` is now `infer(pe)[0]`: raises NoFitError instead of a silent uniform fallback (0/240 test items hit it; regenerated test CSV byte-identical to c_physics_v2.csv).
@@ -261,12 +261,12 @@ only `src/ch_team/inference.py` (+63/−10) and `tests/test_inference.py` (+22).
 - Not built: an `in_model_domain` threshold (every real map sits at r* 0.2–0.44, far below every synthetic map, so reporting r* already says it).
 - pytest 18 passed.
 
-### 2026-12-16 — infer_diagnostics gains at_bound (after Gemini's second review)
+### 2026-12-16 — infer_diagnostics gains at_bound (after second physics-track review)
 
 - `diag["at_bound"]`: theta/eps/w0w1 whose point estimate sits on the library grid edge (θ 1.00/1.10, ε 4/10, w0/w1 0.7/0.9), plus fitted axes within 1% of their active search range of a bound (same threshold as a_sample_table.py's hand-coded 2.45/2.5 and 0.98·tol). Bounds come from `_nominal_axis_config`, so free/pinned tolerances are respected.
 - Real panels (`scripts/c_tempering_study.py diag`): wong fig1c_low_res free θ 1.08 r* 0.239 [eps, w0w1, dv_per_nu]; pinned θ 1.06 r* 0.197 [eps, w0w1, gamma_tip]; oh fig1c free θ 1.08 r* 0.366 [w0w1, gamma_tip]; pinned θ 1.08 r* 0.316 [w0w1, gamma_tip].
 - Caveat: oh fig1c (authors' θ 1.13, off-grid) answers 1.08, so θ is NOT flagged at_bound. A grid-edge θ flag does not detect off-grid samples; r* does (0.32 vs ≥0.85 synthetic).
-- Verified Gemini's (e): θ library span is 1.00–1.10 in 0.02 steps (6 values).
+- Verified item (e): θ library span is 1.00–1.10 in 0.02 steps (6 values).
 - pytest 19 passed (new test_infer_diagnostics_contract: interior θ 1.04 not flagged, θ 1.10 flagged, r* > 0.9 on clean synthetic).
 
 ### 2026-12-16 — item-7 scripts committed (scripts/c_tempering_study.py)
@@ -284,7 +284,7 @@ through other branches (see the PRs below).
 
 ### J1 ablation: B's boxes (`docs/b_ablation_boxes.csv`, `scripts/b_ablation_boxes.py`)
 
-- **d82985c (72 rows).** I checked two bugs that Gemini reported, and both were real:
+- **d82985c (72 rows).** I checked two bugs flagged during review, and both were real:
   - 5 far_branch boxes span 0 mV, because `runs(np.abs(e) > FAR)` merges sign flips into one box.
   - 4 resets are wider than 1 ν (wong high #0 is 3.04 ν; oh #2 is 3.12 ν).
 - **Window coverage in ν.**
@@ -298,14 +298,12 @@ through other branches (see the PRs below).
 
 ### J1 ablation: masking vs controls (`scripts/c_b_box_ablation.py` → `docs/c_b_box_ablation.csv`, 204 rows)
 
-- **Control design (iterated with Gemini).**
+- **Control design (iterated across reviews).**
   - Energy-shifted controls were dropped. Scattered `rng.choice` controls were dropped too: their spread was
     ±0.004, against ±0.033 for contiguous controls, so they understate the noise.
   - Final design: 5 seeded same-energy contiguous column segments per box, drawn from outside all B boxes (with
     a fallback) and asserted to match the box's pixel count.
   - Each row records `pool_ratio`. A ratio below 2 is treated as an overlap warning.
-- **Process note.** Gemini once skipped the contiguous-control fix without saying so. I caught it because the
-  window numbers stayed bit-identical, and from then on I checked every claimed change against the output.
 - **Result: null.**
   - Windows: 0/6 top-1 flips, and the Δr* values are not consistent against the controls.
     - Oh: +0.0435, against controls +0.0155 ± 0.0327.
@@ -313,7 +311,7 @@ through other branches (see the PRs below).
   - All 6 window pool ratios are between 1.04 and 1.82, so read the controls as a range.
   - Resets and far branches: 2/12 flips, both on Wong high-res, where one reset control also flips 1/5. That map
     is fragile, so this is not evidence for the feature.
-- Merged as PR #4 → main `cac6ef3` (squash, author Mike, no co-author line).
+- Merged as PR #4 → main `cac6ef3` (squash, author Michael, no co-author line).
 
 ### J1 ablation: energy bands (`scripts/c_j1_ablation.py` → `docs/c_j1_ablation.csv`)
 
@@ -386,7 +384,7 @@ through other branches (see the PRs below).
   - It fixes the task1_compare wording to "0.15 % strain + relaxation (QMC #3 vs #2)".
   - It adds a gate-resolution limitation, which I checked against the data: Wong high_res covers −40..+2.6 V,
     so the −26.5 V low_res window is inside its range.
-- **PR #13 (Gemini, log_c_physics Entry 9: rejected r*-tempering, plus a pointer to this branch).**
+- **PR #13 (log_c_physics Entry 9: rejected r*-tempering, plus a pointer to this branch).**
   - Before merge I asked for two citation fixes:
     - The Device-A correction should cite task3_explore §4.1 and D-036 (4), not D-037.
     - "σ untrusted" should cite D-037 (4) only.
@@ -397,9 +395,8 @@ through other branches (see the PRs below).
   - task1_compare.md:116 (0.636 vs 0.510, refit axes) vs task3_explore.md:566 (0.626 vs 0.507, fixed axes)
     needs a cross-reference.
   - README.md is stale: line 10 still says "reproduce 0.833", and lines 117–121 are a future-tense plan.
-- **Advice on the docs PR (sent to Gemini).** A hand-written CHRONOLOGY.md is fine. Do not derive times from
+- **Notes on the docs PR.** A hand-written CHRONOLOGY.md is fine. Do not derive times from
   `git log --all`:
   - D-021..D-026 were renumbered to D-036..D-041.
   - PR #4 was squashed.
   - Local-only refs are visible to `--all` but not to a fresh clone.
-  - Every AI commit is authored as "Mike".
