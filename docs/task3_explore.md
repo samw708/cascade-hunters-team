@@ -560,7 +560,7 @@ depends on where the grid stops, which is one more reason not to read anything i
 
 ### 5.1 Which features drive the fit
 
-**C's J1 result (Mike, quoted as written; method and controls recorded in `decisions.md` D-042; `docs/c_j1_ablation.csv`, `docs/c_qmc_strain_j1.csv`,
+**C's J1 result (Michael, quoted as written; method and controls recorded in `decisions.md` D-042; `docs/c_j1_ablation.csv`, `docs/c_qmc_strain_j1.csv`,
 `docs/c_b_box_ablation.csv`, every count re-checked against the CSVs on this branch):**
 
 > J1: which features drive the fit. The matcher scores whole maps by correlation, so we test which
@@ -582,11 +582,11 @@ depends on where the grid stops, which is one more reason not to read anything i
 > fragile map, not feature importance. No single detected feature class drives the fit; the
 > outer-energy band does.
 
-Our tables below are a cross-check on a subset. They cover the 4 main panels (Mike's 5 without
+Our tables below are a cross-check on a subset. They cover the 4 main panels (Michael's 5 without
 wong2020/fig3a, which is Device B), on C's common canonical grid (±58 meV). Each mask is run in
 two arms: **refit** (pinned axes re-fitted under the mask, primary) and **fixed** (axes held at the
-full-map pinned fit, like Mike's). The refit arm shows whether the axes move to compensate. The
-counts agree with Mike's in the fixed arm, |E| ≤ 10: top-1 changes on all 4 of our panels.
+full-map pinned fit, like Michael's). The refit arm shows whether the axes move to compensate. The
+counts agree with Michael's in the fixed arm, |E| ≤ 10: top-1 changes on all 4 of our panels.
 
 C doesn't match on B's feature vector. C's `infer_diagnostics` scores each cascade by 2D pixel
 correlation between the measured map and the rendered cascade. It can exclude pixels with a mask
@@ -666,7 +666,7 @@ the gain is r 0.626 vs 0.397 on wong2020/fig3a (0.2 % strain), 0.225 vs 0.098 on
 stated). Zhang does not (both correlations negative). Strained QMC also tops the best IPT cascade on
 wong2020/fig3a (0.626 vs 0.507). **Caveat: that comparison is not like-for-like.** The QMC and IPT
 templates go through different template processing and fit settings, and the same comparison gave
-Sam 0.48 vs Mike 0.64 under different settings. On Oh, strained QMC (0.225) stays below the best
+Sam 0.48 vs Michael 0.64 under different settings. On Oh, strained QMC (0.225) stays below the best
 IPT cascade (0.316).
 
 **QMC #2 through C's matcher** (§2.3 used the kit's Baseline). QMC #2 is rendered cleanly as the f

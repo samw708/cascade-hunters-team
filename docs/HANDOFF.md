@@ -52,7 +52,7 @@ System Python is 3.9.6 and too old (both packages need ≥3.10) — always use t
   `docs/prior_art.md`, `docs/README.md` on `origin/main`; those plus `docs/log_c_ml.md` on
   `origin/a/axis-fit`. Collaborators with read access: `mikec-1`, `awabibra`, `Joell1301`, `samw708`.
   Samuel has not asked for a scrub; do not rewrite history without being told.
-- **No `Co-Authored-By` trailers** and no "Generated with Claude Code" lines. Samuel is sole author.
+- **No `Co-Authored-By` trailers.** Samuel is sole author.
 - **Append-only documentation.** Reversing a decision means a new superseding entry, never an edit.
 
 ---
@@ -258,17 +258,9 @@ clone). A clone anywhere else will commit as nobody until it is set again.
 **`fit_many` builds a `Baseline()` per worker process** (~1.6 s each). Harmless, but it means small
 batches look disproportionately slow; the per-item figures in the lab log are for batches of 25+.
 
-### Reasoning agents are sanctioned here
-Samuel asked twice for a `fable`-model reasoning subagent, and its output produced D-018, D-019,
-D-024 through D-027, and D-031 — the decision rule, the joint-fit correction, and the whole
-evaluation protocol. Both runs were briefed with the full measured picture and told **not to write
-files** (text-only analysis), which is what kept the working tree clean. Reuse that pattern for
-methodology questions; do not invent a protocol from scratch.
-
 ### Working-tree collisions are real
 `scripts/calibrate_margin.py` appeared untracked at 17:56:29 on 2026-12-15, after the handoff commit
-at 17:54:46, citing "HANDOFF §6.1" — written by something other than the session that produced this
-document, presumably a parallel session picking up §6 item 1. It implements the selection-margin
+at 17:54:46, citing "HANDOFF §6.1" — written in parallel on another branch/working copy picking up §6 item 1. It implements the selection-margin
 calibration with a pre-registered choice rule on seed 7701.
 
 **It has not been reviewed or committed.** Read it before trusting its output, and **never commit

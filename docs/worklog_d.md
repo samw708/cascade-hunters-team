@@ -665,7 +665,7 @@ Headline numbers (all in task3_explore §§3–6):
 
 **Fix pass (same day).**
 - Merged `origin/main` again (PR #5: `docs/c_b_box_ablation.csv`, B-21..B-23). It was clean, and
-  every count in Mike's J1 paragraph re-checks against the three C CSVs:
+  every count in Michael's J1 paragraph re-checks against the three C CSVs:
   - 5/5 and 3/5 (energy bands); 4/5 (±22 mV); 8/10 (strained QMC)
   - 0/6 (hide windows); window control pools 1.04–1.82×
   - 2/12 reset/far flips, both Wong high-res, where a same-E control also flips (1/5)

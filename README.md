@@ -52,10 +52,10 @@ One module each — the split is designed so nobody edits the same file.
 
 | | Owner | File | Deliverable |
 |---|---|---|---|
-| **A** | axis / nuisance — **Samuel** | `src/ch_team/nuisance.py`, `simulate.py` | `fit_axes(pe) → AxisFit` |
-| **B** | features | `src/ch_team/features.py` | `features(didv, bias, nu) → Features` + task-1 figures |
-| **C** | inference | `src/ch_team/inference.py`, `harness.py` | posterior, σ, submission CSV, the scoreboard |
-| **D** | real samples | `src/ch_team/realdata.py` | task-3 fits + argument, solver runs, this repo |
+| **A** | axis / nuisance — **Samuel Winch** | `src/ch_team/nuisance.py`, `simulate.py` | `fit_axes(pe) → AxisFit` |
+| **B** | features — **Joel Solomon Semeneh** | `src/ch_team/features.py` | `features(didv, bias, nu) → Features` + task-1 figures |
+| **C** | inference — **Michael Cole** | `src/ch_team/inference.py`, `harness.py` | posterior, σ, submission CSV, the scoreboard |
+| **D** | real samples — **Awab Ibrahim** | `src/ch_team/realdata.py` | task-3 fits + argument, solver runs, this repo |
 
 Before picking an approach, read [`docs/prior_art.md`](docs/prior_art.md) — prior editions of
 this hackathon were won on the argument rather than a metric, and there are close published
@@ -116,11 +116,8 @@ That is the mechanism behind the lost hard-tier points, in one number.
 1. CSV: one row per test item — `id, theta, eps, w0w1` (+ optional `*_sigma`).
 2. **A public repo link that reproduces it** — required, not optional. A late repo is a
    disqualified submission, not a lower score. Leave day-3 afternoon empty.
-   > ⚠️ This repo is **private** while we work. It must be flipped before submitting:
-   > `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
 3. Task 1 and task 3 writeups in `docs/`.
 
 ## Chronology & Repo State
 
-All four roles are integrated on `main`. See [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) for the milestone history and dead-ends summary across Days 1–2 (`15–16 Dec 2026`), and [`docs/README.md`](docs/README.md) for every log and result table.
-> ⚠️ Flip repo visibility to **public** before final submission: `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
+All four roles are integrated on `main`. See [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) for the milestone history and dead-ends summary across Days 1–3 (`15–17 Dec 2026`), and [`docs/README.md`](docs/README.md) for every log and result table.

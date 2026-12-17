@@ -9,9 +9,9 @@
 - [`decisions.md`](decisions.md) — Append-only decision log (`D-001..D-042`), enforced by `scripts/decisions_gate.py`.
 
 ## Append-Only Per-Owner Lab Logs
-- [`log_c_ml.md`](log_c_ml.md) — Owner A (Samuel): axis fit, gate calibration, same-device tests, stress & corner controls (entries `1–50`, gated by `scripts/log_gate.py`).
+- [`log_c_ml.md`](log_c_ml.md) — Owner A (Samuel): axis fit, gate calibration, same-device tests, stress & corner controls (entries `1–55`, gated by `scripts/log_gate.py`).
 - [`log_b_features.md`](log_b_features.md) — Owner B (Joel): feature extraction, cleaning, residuals, ablation boxes, `fig1f` centre extraction (`B-1..B-29`).
-- [`log_c_physics.md`](log_c_physics.md) — Owner C (Mike): Task 2 physics matcher, warm-broad bank, validation vs. ML, J1 & QMC strain ablations, rejected `r*`-tempering (`Entries 1–9`).
+- [`log_c_physics.md`](log_c_physics.md) — Owner C (Michael): Task 2 physics matcher, warm-broad bank, validation vs. ML, J1 & QMC strain ablations, rejected `r*`-tempering (`Entries 1–9`).
 - [`worklog_d.md`](worklog_d.md) — Owner D (Awab): `qmc_bias()`, `tbg-ipt` solver validation & `6 K` runs, `1.12–1.16°` sweeps, real-data integration (`§§1–14`).
 - Read-only cross-check branch `c/ml-posterior` (`docs/log_ml_posterior.md`, `scripts/c_tempering_study.py`): ML posterior model, Day 1 physics audit, and standalone tempering study.
 

@@ -974,7 +974,7 @@ candidate for the wider real windows: D's `strain_control()` finds 0.15 % strain
 vs QMC goes in the widening direction.
 
 **Why / alternatives.** Both checked on main before editing (task3_explore §5: "not like-for-like
-… Sam 0.48 vs Mike 0.64"; D's table: "narrower, earlier resets"). Keeping "strain widens" would
+… Sam 0.48 vs Michael 0.64"; D's table: "narrower, earlier resets"). Keeping "strain widens" would
 contradict a teammate's measurement.
 
 **If wrong.** Only the interpretation sentence changes; no B number depends on it. B-20's headline

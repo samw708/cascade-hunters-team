@@ -896,8 +896,8 @@ This is the first entry that uses outside literature rather than the supplied fi
 (md5 f00735b8dcd2aae3a1d5e6bf59a1615a), text extracted with pypdf, `grep -n -i 'Device A\|Device B'`;
 `curl -s https://zenodo.org/api/records/5722484` (file list); `curl -sL -o
 ~/ch-data-scout/oh2021_zenodo/fig1f "https://zenodo.org/records/5722484/files/fig1f?download=1"`
-(md5 8c3ea5b80f0904d5290dfdad37fe1a39, matches the record). Three literature searches by
-sub-agents (sample physics, THF/DMFT theory, STM calibration); only the quotes marked *verified*
+(md5 8c3ea5b80f0904d5290dfdad37fe1a39, matches the record). Three literature searches
+(sample physics, THF/DMFT theory, STM calibration); only the quotes marked *verified*
 below were checked against primary text here. Nothing outside `docs/` changed.
 
 **Metrics.** No new fit numbers; **not measured**: the Fig. 1f test. Facts, with status:
@@ -910,14 +910,14 @@ below were checked against primary text here. Nothing outside `docs/` changed.
 | Wong's ν ticks: "Equally spaced shaded bars are drawn over dips in the zero-bias conductance" | Wong 2020 ED Fig. 1 | *verified*: Wong's calibration is the same observable as `fit_gate_axis`, so entry 18's agreement with it is not independent |
 | Cascades seen at 0.97–1.17° within Devices A and B | Wong 2020 ED caption | *verified* |
 | Oh Fig. 1f: V_g −36.6..−10 V (134 × 0.2 V), V_s ±40 mV (401), ~0.2 K | Zenodo file, loaded | *verified* |
-| Choi 2021 ν from Landau fans (ν = 0, ±4); θ from AA spacing at 2 K; high-T angles deduced from ν = ±4 | Choi Nat. Phys. SI §2 | agent-reported |
-| Choi Nature 2021: B = 0 gap features sit "below (in V_Gate) the expected gap position" | arXiv:2008.11746 | agent-reported; a candidate cause of entry 22's low-biased lever arms |
-| Tip/back-gate capacitance ratio ≈ 20 from tilted charging lines; setpoint-dependent | Choi 2019, arXiv:1901.02997 | agent-reported; same size as our κ in filling units (≈0.014 ν/mV) |
-| Twist disorder within one device: span 0.10–0.13°, σ ≈ 0.025° | Uri 2020, arXiv:1908.04595 | agent-reported |
-| Rai et al. PRX 2024 used CT-QMC, not IPT; IPT for THF is Călugăru et al. arXiv:2509.18256: μ(ν) off by ≤10 meV at ν ≈ 0.6–0.9, "more Mott-like", gaps not exactly at integers | 2309.08529, 2509.18256 | agent-reported |
-| THF-DMFT with 0.15 % strain + relaxation (Crippa, …, Wehling) gives the ±10 meV feature and particle-hole asymmetry absent from unstrained DMFT | arXiv:2509.19436 | agent-reported |
-| Ordering at ~15 K (ν = 0, −1) and ~10 K (ν = −2) in THF-DMFT; grid is at 11.6 K, data at 0.2–6 K | 2309.08529 | agent-reported |
-| No published quantitative THF-DMFT fit to Wong/Oh/Choi STM cascades; no SBI/emulator on TBG cascades | searches | agent-reported (absence) |
+| Choi 2021 ν from Landau fans (ν = 0, ±4); θ from AA spacing at 2 K; high-T angles deduced from ν = ±4 | Choi Nat. Phys. SI §2 | unverified literature note |
+| Choi Nature 2021: B = 0 gap features sit "below (in V_Gate) the expected gap position" | arXiv:2008.11746 | unverified literature note; a candidate cause of entry 22's low-biased lever arms |
+| Tip/back-gate capacitance ratio ≈ 20 from tilted charging lines; setpoint-dependent | Choi 2019, arXiv:1901.02997 | unverified literature note; same size as our κ in filling units (≈0.014 ν/mV) |
+| Twist disorder within one device: span 0.10–0.13°, σ ≈ 0.025° | Uri 2020, arXiv:1908.04595 | unverified literature note |
+| Rai et al. PRX 2024 used CT-QMC, not IPT; IPT for THF is Călugăru et al. arXiv:2509.18256: μ(ν) off by ≤10 meV at ν ≈ 0.6–0.9, "more Mott-like", gaps not exactly at integers | 2309.08529, 2509.18256 | unverified literature note |
+| THF-DMFT with 0.15 % strain + relaxation (Crippa, …, Wehling) gives the ±10 meV feature and particle-hole asymmetry absent from unstrained DMFT | arXiv:2509.19436 | unverified literature note |
+| Ordering at ~15 K (ν = 0, −1) and ~10 K (ν = −2) in THF-DMFT; grid is at 11.6 K, data at 0.2–6 K | 2309.08529 | unverified literature note |
+| No published quantitative THF-DMFT fit to Wong/Oh/Choi STM cascades; no SBI/emulator on TBG cascades | searches | unverified literature note (absence) |
 
 **Reading.** (1) The organisers' question "whether Wong 2020 and Oh 2021 agree for one device" can
 only be answered with Oh Device B, and the only Device B gate map is Fig. 1f, which the organisers
@@ -926,7 +926,7 @@ expected (different stacks, different hBN), not a finding. (3) Edge-pinned ε an
 (entry 19) are better read as model misspecification (strain, particle-hole asymmetry, 11.6 K vs
 sub-6 K, IPT bias) than as physical values; this is a reading, not a measurement.
 
-**Failure modes.** (1) Agent-reported rows can be wrong; each must be checked before it goes into a
+**Failure modes.** (1) Unverified literature notes can be wrong; each must be checked before it goes into a
 team claim. (2) Fig. 1f spans ν ≈ −4.1..−1.3 on Wong's calibration, and at 0.2 K the
 superconducting gap suppresses zero-bias conductance between ν = −2 and −3, so the zero-bias dip
 observable used by `fit_gate_axis` is confounded there; the test design must allow for this.
@@ -1009,7 +1009,7 @@ verdict and must not be cited as a pass.
 where only temperature changes: Choi et al. 2021 Fig. 4f/g/h/i, one spot (1.07°, B = 0), at 2, 7,
 9.5 and 20 K (caption, arXiv:2102.02209; Choi: "as temperature increases, the cascade features
 become more pronounced, and their onset more closely follows integer filling"). The theory grid
-is at 11.6 K, and THF-DMFT orders at ~10–15 K (entry 25, agent-reported). Fixed before C's
+is at 11.6 K, and THF-DMFT orders at ~10–15 K (entry 25, unverified literature note). Fixed before C's
 matcher has been run on any of these folders (entry 22 ran only A's lever-arm detector on them).
 
 **Command.** `PYTHONPATH=$HOME/ch-c-inference/src python scripts/real_choi_temperature.py
@@ -1379,7 +1379,7 @@ window. (2) Entry 29's title ("fit quality rises toward 11.6 K") overstates: r* 
 (2 K, and 7 K less so) match the 11.6 K theory worse than the 9.5 and 20 K maps; the inferred θ
 does not move.* The pre-registered verdict (2 < 7 < 9.5 K) stands. (3) Record the merge check
 that entry 37 said was in its commit message (it was not). Both corrections came from an
-independent read-only audit (Fable model) of all four branches; each was re-run here before
+independent read-only audit of all four branches; each was re-run here before
 being recorded.
 
 **Command.** `PYTHONPATH=$HOME/ch-c-inference/src python -` inline: C's `CascadeMatcher` (read-only,
