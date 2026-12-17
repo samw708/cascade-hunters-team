@@ -9,7 +9,7 @@ Unified summary across all four pipeline roles (**A** Samuel, **B** Joel, **C** 
 | **A** | Samuel Winch | Axis fit (`nuisance.py`), real-data gate calibration (`realaxes.py`), off-grid/stress/corner/strain tests | `docs/log_c_ml.md` (`1–55`) |
 | **B** | Joel Solomon Semeneh | Feature extraction (`features.py`), Task 1 comparison (`task1_compare.md`), ablation boxes & residuals | `docs/log_b_features.md` (`B-1..B-29`) |
 | **C** | Michael Cole | Task 2 physics matcher (`inference.py`, `submissions/submission.csv`), ML cross-check, J1 & QMC ablations | `docs/log_c_physics.md` (`Entries 1–9`) + `c/ml-posterior` |
-| **D** | Awab Ibrahim | Real-data pipeline (`realdata.py`), `qmc_bias()`, `6 K` & `1.12–1.16°` sweeps, Task 3 writeup (`task3_explore.md`) | `docs/worklog_d.md` (`§1–§14`) |
+| **D** | Awab Ibrahim | Real-data pipeline (`realdata.py`, `test_realdata.py`), `qmc_bias()`, `6 K` & `1.12–1.16°` sweeps, Task 3 writeup (`task3_explore.md`), live Task 3 numbers (`d_task3_live.json`), Task 3 figures | `docs/worklog_d.md` (`§1–§15`) + `docs/decisions.md` (`D-036..D-041`) |
 
 Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `C n` = `log_c_physics`, `ML` = `c/ml-posterior:docs/log_ml_posterior.md`, `wd §n` = `worklog_d`.
 
@@ -23,7 +23,11 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `C n` = `log_
 | A | Joint symmetry axis fit, `gamma_tip` profiling (`0.890 → 0.990`), paired banks, do-no-harm screen | `A 4–16`, `D-021..D-034` |
 | B | `pip` fallback for `uv`, Viterbi band tracking, 46-dim feature vector, `prepare_real`, Task 1 figure | `B-1..B-13` |
 | C | Dual-track setup: `c/ml-posterior` (`360k` CNN/transformer) vs physics matcher; ML cross-check `seed=3001` audit catches V1 warm-broad miss → 3-level physics v2 (`1200/1200` tie vs ML, `0/360` at `2.6×` extreme broadening) | `C 1–4`, `ML audit` (`c/ml-posterior` `6f9823c`) |
-| D | `qmc_bias()` (IPT windows narrower, resets earlier → `ε` refused: biased), `6 K` symmetric-IPT null, blind verdicts + `0.05 ν` pins | `D-036..D-039`, `wd §1–§10` |
+| D | Setup baseline (`0.833` dev, matches organisers) and read-only audit of grid, QMC references and real datasets; `qmc_bias()`: IPT pinned windows `0.30–0.42 ν` narrower than QMC #2 and no grid `ε` closes the gap → `ε` refused: biased; `hu2025` refused (not a dI/dV map); `realdata.py` skeleton + unit tests; started personal log `worklog_d.md` | `D-036`, `wd §1–§3` (`a082977`, `beee8c4`, `8d21323`) |
+| D | C handoff check: `realdata` passed the gate calibration under `pe["meta"]`, so C's `infer()` fell back to `9.5 V/ν` (Choi fitted `8.44` vs real `1.29 V/ν`, `6×` off) → twist-stripped `pe["panel_meta"]`, C's 5 validated panels by default, free + pinned axes, no real-data `σ` | `D-037`, `wd §4` (`7f1f53a`) |
+| D | Overnight runbook: `11.6 K` validation `PASS`, `6 K` sweeps non-convergent near resets → no resolvable `6` vs `11.6 K` difference (symmetric phase only); `scripts/check_6k_runs.py` independent audit | `D-038`, `wd §7–§8` (`2c44395`) |
+| D | `realdata` audit fixes: QMC #2 row-order bug (numbers unchanged), fragment-width merge, `ε` bound censored at grid edge, `qmc_baseline_check()` (true-`ε` twins rank `48th`/`55th` of `86`), `strain_control()` (`0.15 %` strain narrows windows like IPT bias), blind verdicts + `post_fit_check()`, `0.05 ν` per-panel pins, `panel_meta` allowlist (Zhang twist-note leak) → `45`/`55` tests pass | `D-039`, `wd §9` (`2c44395`) |
+| D | Task 3 writeup draft (`task3_explore.md` §1–§2), Plot 1 (`qmc_solver_strain_temp.png`) via `scripts/task3_figures.py`, `θ`-only axis-sensitivity flag | `wd §10` (`baf4ac5`) |
 | A | Paired A-vs-C (`396` items, both `1.000`, C `+17` exact + `σ`); `realaxes` lever arm; Oh 2021 Methods fix (`Oh Device B = Wong A`) | `A 17–27` |
 
 ### 16 Dec 2026 (Day 2 — Hardening, Task 3 Ablations & Full Integration)
@@ -34,6 +38,10 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `C n` = `log_
 | B | `±40 mV` residuals remove sign flips (`B-17`); Task 1 window robustness narrowed to Oh (`B-19`); `77` raw-unit ablation boxes (`B-22`); C's ablation result logged on B's side: windows do not drive the fit (`B-23`); `abs()` bias-step fix + `5` `pytest` smoke tests for `features.py` (`B-24`) | PR `#2, #3, #5, #6` (`c675083`, `39dfa40`, `be5eb18`, `ef2facf`) |
 | C | B-box J1 ablation vs contiguous same-`E` controls → null (`0/6` window flips; outer band drives the fit) | PR `#4` (`cac6ef3`), PR `#10` (`c855083`), `C 8`, `D-042` |
 | A | `D-035` submits with C's pipeline; Choi `2–20 K` trend, off-grid failure, `12/15` corner pile-up, J2 `CONDITIONS DOMINATE` | PR `#7` (`1124035`), `A 28–41`, `D-035` |
+| D | Oh 2021 Methods citation in code and writeup (`DEVICE_A_CITATION`: Oh's Device B = Wong A; bundled Oh `fig1c` is Oh Device A); Wong low- vs high-res made the true intra-device control; strain guard (§2.2) and temperature synthesis (§2.4) in `task3_explore.md`; Călugăru IPT-vs-QMC `μ(ν)` cited | `wd §11` (`b96675f`) |
+| D | Off-grid parameters taken from the Călugăru table nodes (arXiv 2303.03429, `scripts/build_offgrid_params.py`); six `11.6 K` sweeps at `θ = 1.12/1.14/1.16°`, `ε = 6/8`, packed with `export_hf` into a `92`-cascade library | `D-040`, `wd §12` (`b96675f`) |
+| D | Live Task 3 on C's `infer_diagnostics` + B's features (`scripts/task3_live.py` → `docs/d_task3_live.json`, deterministic, `93 s`); `NoFitError` → `unfit` panels, `partial` status; Plots 2–3; `task3_explore` §3–§6 filled; physics/citation polish (`xiao2026` refusal, `μ(ν)` rationale, references); Oh free `r*` drop traced to Powell search noise | `D-041`, `wd §13` (`e3c2d24`, `bc56909`, `be6d449`, `3d27c1e`) |
+| D | Final merge of PR `#7`: A's `D-021..D-035` kept byte-identical, D's entries renumbered `D-021..D-026 → D-036..D-041` across D's files; A's Entry 43 (`PARTIAL`) folded into §6 and `D-041` | `wd §14` (`04e60bc`), PR `#8` (`7ae438f`) |
 | D + A | `6` off-grid `11.6 K` sweeps (`1.12–1.16°`), `th1.12_xi10_eps8` cross-machine `PARTIAL` (`38/40 ≤ 0.1%`, `ν = 1.70` multistability); matching does not localize Oh `1.13°`; all 4 roles integrated on `main` | PR `#8` (`7ae438f`), `D-040..D-041`, `A 42–43`, `wd §11–§14` |
 | A + B | A scripts switched to `infer_diagnostics()` (`A 45`); pre-registered `fig1f` window-centre test (B's extractor `b_window_centres.py`, selftest only before the rule, `B-26`) scored `INCONCLUSIVE` (`n = 1`, edge-cut) | PR `#9` (`acf4075`), PR `#11–#12` (`6e8049c`, `266a3c1`), PR `#14` (`4675e48`), `A 44–46`, `B-25..B-29` |
 | A | Stress test beyond hard (`A 47–48`, `320` maps): C holds `≥ 0.95` to `2× hard`, drops to `0.40–1.00` at `3× hard` (`noisy-tip` holds `1.00`; synthetic `r*` reaches `0.63`); corner test (`A 49–50`, `160` maps): `3/44` (`7%`) misses in corner vs `12/15` (`80%`) real (`CORNER NOT REPRODUCED`) | PR `#14` (`4675e48`), `A 47–50` |
@@ -46,6 +54,7 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `C n` = `log_
 | A | Strain vs ordering (`A 53–54`, `360` maps): `w0/w1 = 0.7` only with strain + relaxation (`120/120` vs `0/120` unstrained and ordered); IPT lifts `ε ≥ 9` for all three (`120/120`) → `LEAD SHARPENED`; figure script `a_figure_strain.py` | PR `#17` (`fef3b47`), `A 53–54` |
 | A | Corner `θ` is mostly grid geometry: the `w0/w1 = 0.7` slice ends at `θ 1.08`, `ε 10`; `0.03–0.06°` residual left open (desk reading, post hoc) | PR `#17` (`fef3b47`), `A 55` |
 | A for D | A's controls (`A 47–55`) added to `task3_explore.md` (§2.6 + marked notes) on D's behalf; D's text and verdicts unchanged | PR `#18` (`4ad4d32`) |
+| D | Task 3 polish: executive summary + top verdict table in `task3_explore.md`; Task 3 figures tracked under `docs/figures/task3/` (plus `a_strain_signature.png`) so they render on GitHub; A's entries `46–55`, `B-29` and `D-042` folded in; merged `origin/main` (`9b90412`) and aligned the summary and `ε` / `w0/w1` verdict rows with §2.6 / §5.3; gates green (`42` decisions, `55` log entries) | `wd §15` (`5fc77cd`, `2e10d0a`), branch `d/task3-polish` (not yet merged) |
 
 ## Dead Ends, Audits & Reversals
 
@@ -71,10 +80,24 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `C n` = `log_
 | ML posterior recommended over physics for Task 2 | C | Physics v2 tied ML (`1200/1200`), zero `torch`/weights, on-grid | `ML audit → C 4, D-035` |
 | Silent uniform no-fit fallback & `r*`-tempered `β` on real maps | C | `NoFitError` + `infer_diagnostics`; tempering removed (bias ≠ noise) | `ML 7a–7b → C 5, 9`, `D-037(4)`, `D-041` |
 | Scattered-pixel & energy-shifted J1 controls; "`5/5` at `±40 mV`" draft slip | C | Same-`E` contiguous controls → null; `only_E_le_10` vs `±40 mV` separated | `C 8`, `ML "energy bands"`, `D-042` |
+| Gate calibration passed under `pe["meta"]` (C silently used `9.5 V/ν`; Choi lever arm `6×` off) | D | Twist-stripped `pe["panel_meta"]` contract, asserted in tests | `wd §4`, `D-037` |
+| `worklog_d` §4 live C-backend table (old `0.5 V` pins, Zhang twist-note leak) | D | Not carried into Task 3; §3–§6 re-run on `main` via `task3_live.py` | `wd §9, §13`, `D-039 → D-041` |
+| `eps_bias_lower_bound = +3` & merged-fragment window widths | D | Bound censored at grid edge (`None`); fragment widths summed | `wd §9`, `D-039` |
 | Circular `"supported"` verdicts, `0.5 V` fixed pin & `D-037` Oh `1.08°` | D | Blind verdicts, `0.05 ν` per-panel pins, `w0/w1 = 0.7` slice top note | `wd §4, §9`, `D-037 → D-039` |
 | `6 K` solver runs as a temperature test | D | Non-convergent near resets; stopped cleanly (`< 6 K` left open) | `wd §8`, `D-038` |
 | Expecting `1.12–1.16°` extension to localize Oh `1.13°` | D, A | Edge-seeking (`1.16°` for `Δr* = +0.003`); independent `θ` via lever arm | `D-040 → D-041`, `A 31, 33` |
 | Wong `low_res` `"one window spans 2.8 ν"` note | D | Two windows (`3.1` and `2.5 ν`) corrected in post-merge pass | `wd §13` |
+
+## Role D Documentation & Personal Logs
+
+| Artifact | What it holds | Source IDs |
+|---|---|---|
+| `docs/worklog_d.md` | Personal append-only log (`§1–§15`): every milestone with the command run and an output excerpt; role summary at the top | `wd §1–§15` |
+| `docs/decisions.md` | D's decision entries: QMC bias (`D-036`), real-data fit contract (`D-037`), `6 K` runs (`D-038`), audit fixes (`D-039`), off-grid sweeps (`D-040`), off-grid Oh result + `infer_diagnostics` contract (`D-041`) | `D-036..D-041` |
+| `docs/task3_explore.md` | Task 3 writeup: executive summary + verdicts, observable triage (§1), solver bias / strain / `6 K` (§2), blind fits (§3), consistency (§4), feature attribution (§5), off-grid stretch goal (§6), self-audit (§7), references | `wd §10–§15` |
+| `docs/d_task3_live.json` | Cached live Task 3 numbers (fits, consistency, QMC matcher, J1, off-grid) behind §3–§6 | `wd §13`, `D-041` |
+| `docs/figures/task3/` | `qmc_solver_strain_temp.png` (Plot 1), `ppc_real_vs_ipt.png`, `verdicts_consistency_offgrid.png` | `wd §10, §13, §15` |
+| Code & scripts | `src/ch_team/realdata.py`, `tests/test_realdata.py` (`39` tests), `scripts/task3_live.py`, `scripts/task3_figures.py`, `scripts/check_6k_runs.py`, `scripts/build_offgrid_params.py` | `wd §3–§13` |
 
 ## Known Open Caveats Across Deliverables
 
