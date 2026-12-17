@@ -6,7 +6,7 @@ Unified summary across all four pipeline roles (**A** Samuel, **B** Joel, **C** 
 
 | Role | Owner | Core Deliverables | Primary Log |
 |---|---|---|---|
-| **A** | Samuel Winch | Axis fit (`nuisance.py`), real-data gate calibration (`realaxes.py`), off-grid/stress/corner tests | `docs/log_c_ml.md` (`1–50`) |
+| **A** | Samuel | Axis fit (`nuisance.py`), real-data gate calibration (`realaxes.py`), off-grid/stress/corner/strain tests | `docs/log_c_ml.md` (`1–55`) |
 | **B** | Joel Solomon Semeneh | Feature extraction (`features.py`), Task 1 comparison (`task1_compare.md`), ablation boxes & residuals | `docs/log_b_features.md` (`B-1..B-29`) |
 | **C** | Mike (Gemini + Claude) | Task 2 physics matcher (`inference.py`, `submissions/submission.csv`), ML cross-check, J1 & QMC ablations | `docs/log_c_physics.md` (`Entries 1–9`) + `c/ml-posterior` |
 | **D** | Awab Ibrahim | Real-data pipeline (`realdata.py`), `qmc_bias()`, `6 K` & `1.12–1.16°` sweeps, Task 3 writeup (`task3_explore.md`) | `docs/worklog_d.md` (`§1–§14`) |
@@ -37,6 +37,15 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `Gem n` = `lo
 | D + A | `6` off-grid `11.6 K` sweeps (`1.12–1.16°`), `th1.12_xi10_eps8` cross-machine `PARTIAL` (`38/40 ≤ 0.1%`, `ν = 1.70` multistability); matching does not localize Oh `1.13°`; all 4 roles integrated on `main` | PR `#8` (`7ae438f`), `D-040..D-041`, `A 42–43`, `wd §11–§14` |
 | A + B | A scripts switched to `infer_diagnostics()` (`A 45`); pre-registered `fig1f` window-centre test scored `INCONCLUSIVE` (`n = 1`, edge-cut) | PR `#9` (`acf4075`), PR `#11–#12` (`6e8049c`, `266a3c1`), PR `#14` (`4675e48`), `A 44–46`, `B-25..B-29` |
 | A | Stress test beyond hard (`A 47–48`, `320` maps): C holds `≥ 0.95` to `2× hard`, drops to `0.40–1.00` at `3× hard` (`noisy-tip` holds `1.00`; synthetic `r*` reaches `0.63`); corner test (`A 49–50`, `160` maps): `3/44` (`7%`) misses in corner vs `12/15` (`80%`) real (`CORNER NOT REPRODUCED`) | PR `#14` (`4675e48`), `A 47–50` |
+
+### 17 Dec 2026 (Day 3 — What the real-data corner is)
+
+| Owner | Milestone | Source IDs / Merge SHA |
+|---|---|---|
+| A | Strain or solver (`A 51–52`, `240` maps): neither QMC reference reproduces the corner as defined (`0/120` each, `NEITHER`); post hoc the halves split: unstrained → `1.02 / ε 9 / 0.9`, strained + relaxed → `1.02 / ε 10 / 0.7` (`118/120`) | PR `#17` (`fef3b47`), `A 51–52` |
+| A | Strain vs ordering (`A 53–54`, `360` maps): `w0/w1 = 0.7` only with strain + relaxation (`120/120` vs `0/120` unstrained and ordered); IPT lifts `ε ≥ 9` for all three (`120/120`) → `LEAD SHARPENED`; figure script `a_figure_strain.py` | PR `#17` (`fef3b47`), `A 53–54` |
+| A | Corner `θ` is mostly grid geometry: the `w0/w1 = 0.7` slice ends at `θ 1.08`, `ε 10`; `0.03–0.06°` residual left open (desk reading, post hoc) | PR `#17` (`fef3b47`), `A 55` |
+| A for D | A's controls (`A 47–55`) added to `task3_explore.md` (§2.6 + marked notes) on D's behalf; D's text and verdicts unchanged | PR `#18` (`4ad4d32`) |
 
 ## Dead Ends, Audits & Reversals
 
