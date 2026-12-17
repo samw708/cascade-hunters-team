@@ -5,10 +5,23 @@ MIC Hackathon 3, 15–17 December 2026. Challenge: [cascade-hunters](https://git
 [submit](https://forms.gle/fUJh65WQHAHHuTGy5)
 
 ```bash
-./scripts/setup.sh                      # uv venv (py3.12) + deps + ~300 MB dataset
-./.venv/bin/python -m pytest -q         # contract tests
-./.venv/bin/python scripts/make_submission.py --split dev --baseline   # reproduce 0.833
+./scripts/setup.sh                      # uv venv (py3.12) + deps + ~300 MB dataset (if brew install uv stalls: python3 -m pip install --user uv)
+./.venv/bin/python -m pytest -q         # 99 tests (contracts, gates, modules)
+./.venv/bin/python scripts/decisions_gate.py
+./.venv/bin/python scripts/log_gate.py
+./.venv/bin/python scripts/make_submission.py --split test --out submissions/submission.csv   # 240 test rows + sigmas
+./.venv/bin/python scripts/make_submission.py --split dev --baseline                           # starter baseline (0.833 on dev)
 ```
+
+## Final Deliverables & Navigation
+
+| Deliverable | Owner | Path | Summary |
+|---|---|---|---|
+| **Task 2 submission CSV** | C (+ A/B/D pipeline) | [`submissions/submission.csv`](submissions/submission.csv) | Physics-informed 5-axis marginalized matcher (`src/ch_team/inference.py`), `240` test rows with `*_sigma` (calibrated on synthetic only; untrusted on real data, `D-037`, `D-035`) |
+| **Task 1 comparison** | B | [`docs/task1_compare.md`](docs/task1_compare.md) | Real vs. 86-cascade IPT feature comparison + cleaning & resolution caveats |
+| **Task 3 scientific analysis** | D (+ A/B/C) | [`docs/task3_explore.md`](docs/task3_explore.md) | Blind & post-fit real STM/QTM analysis, QMC-vs-IPT bias, `1.12–1.16°` sweeps, J1–J3 evidence |
+| **Team chronology & reversals** | All | [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) | Concise cross-team timeline of milestones, dead ends, and audit corrections |
+| **Decision log & lab logs** | All | [`docs/decisions.md`](docs/decisions.md) · [`docs/README.md`](docs/README.md) | Shared `D-001..D-042` log + full index of all four owners' append-only logs |
 
 ## Where the score actually is
 
@@ -64,10 +77,7 @@ Each entry states what breaks **if the decision is wrong**. That field is the po
 — it is what turns the log into the raw material for the submission writeup, and it is the field
 people skip, so `scripts/decisions_gate.py` fails the build without it. Run it any time:
 
-Alongside it, [`docs/log_c_ml.md`](docs/log_c_ml.md) is the **lab log** — append-only, one entry
-per decision, run, ablation or failure mode, each citing its exact command and seed, its exact
-metrics (per level, per profile, cover2s, runtime), and any failure mode or Task 3 caveat. A number
-we have not measured is written **not measured**, never left blank or inferred.
+Alongside `decisions.md`, each owner maintained an append-only lab log (`docs/log_c_ml.md` for A gated by `scripts/log_gate.py`, `docs/log_b_features.md` for B, `docs/log_c_physics.md` for C, `docs/worklog_d.md` for D — indexed in [`docs/README.md`](docs/README.md) and summarized chronologically in [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md)), recording exact commands, seeds, metrics, failures, and unmeasured gaps explicitly as **not measured**.
 
 ```bash
 python scripts/decisions_gate.py        # no dependencies; also runs in CI and under pytest
@@ -110,12 +120,7 @@ That is the mechanism behind the lost hard-tier points, in one number.
    > `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
 3. Task 1 and task 3 writeups in `docs/`.
 
-## Timeline
+## Chronology & Repo State
 
-| when | what |
-|---|---|
-| Day 1 AM | freeze `interfaces.py`; D launches solver; C ships the hard-tier scoreboard |
-| Day 1 PM → Day 2 AM | A, B, D build in parallel against stubs |
-| Day 2 PM | integrate A+B into C; first honest hard-tier number |
-| Day 3 AM | D writes task 3; C freezes the submission; README for reproducibility |
-| Day 3 PM | **empty on purpose** |
+All four roles are integrated on `main`. See [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) for the milestone history and dead-ends summary across Days 1–2 (`15–16 Dec 2026`), and [`docs/README.md`](docs/README.md) for every log and result table.
+> ⚠️ Flip repo visibility to **public** before final submission: `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
