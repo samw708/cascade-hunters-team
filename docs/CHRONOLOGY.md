@@ -31,11 +31,11 @@ Abbreviations below: `A n` = `log_c_ml`, `B-n` = `log_b_features`, `Gem n` = `lo
 | Owner | Milestone | Source IDs / Merge SHA |
 |---|---|---|
 | C | `NoFitError`, `infer_diagnostics` (`r_star`, `at_bound`), pinned `submission.csv`, true-exclusion `pixel_mask`, common `±40 mV` fits, `extra_cascades`, strained-QMC J1 ablation; rejected `r*`-tempering logged | PR `#1` (`fb7ade4`), PR `#13` (`74e9695`), `Gem 5–7, 9`, `CL 7a–7b` |
-| B | `±40 mV` residuals remove sign flips (`B-17`); Task 1 window robustness narrowed to Oh (`B-19`); `77` raw-unit ablation boxes (`B-22`) | PR `#2, #3, #5, #6` (`c675083`, `39dfa40`, `be5eb18`, `ef2facf`) |
+| B | `±40 mV` residuals remove sign flips (`B-17`); Task 1 window robustness narrowed to Oh (`B-19`); `77` raw-unit ablation boxes (`B-22`); C's ablation result logged on B's side: windows do not drive the fit (`B-23`); `abs()` bias-step fix + `5` `pytest` smoke tests for `features.py` (`B-24`) | PR `#2, #3, #5, #6` (`c675083`, `39dfa40`, `be5eb18`, `ef2facf`) |
 | C | B-box J1 ablation vs contiguous same-`E` controls → null (`0/6` window flips; outer band drives the fit) | PR `#4` (`cac6ef3`), PR `#10` (`c855083`), `Gem 8`, `D-042` |
 | A | `D-035` submits with C's pipeline; Choi `2–20 K` trend, off-grid failure, `12/15` corner pile-up, J2 `CONDITIONS DOMINATE` | PR `#7` (`1124035`), `A 28–41`, `D-035` |
 | D + A | `6` off-grid `11.6 K` sweeps (`1.12–1.16°`), `th1.12_xi10_eps8` cross-machine `PARTIAL` (`38/40 ≤ 0.1%`, `ν = 1.70` multistability); matching does not localize Oh `1.13°`; all 4 roles integrated on `main` | PR `#8` (`7ae438f`), `D-040..D-041`, `A 42–43`, `wd §11–§14` |
-| A + B | A scripts switched to `infer_diagnostics()` (`A 45`); pre-registered `fig1f` window-centre test scored `INCONCLUSIVE` (`n = 1`, edge-cut) | PR `#9` (`acf4075`), PR `#11–#12` (`6e8049c`, `266a3c1`), PR `#14` (`4675e48`), `A 44–46`, `B-25..B-29` |
+| A + B | A scripts switched to `infer_diagnostics()` (`A 45`); pre-registered `fig1f` window-centre test (B's extractor `b_window_centres.py`, selftest only before the rule, `B-26`) scored `INCONCLUSIVE` (`n = 1`, edge-cut) | PR `#9` (`acf4075`), PR `#11–#12` (`6e8049c`, `266a3c1`), PR `#14` (`4675e48`), `A 44–46`, `B-25..B-29` |
 | A | Stress test beyond hard (`A 47–48`, `320` maps): C holds `≥ 0.95` to `2× hard`, drops to `0.40–1.00` at `3× hard` (`noisy-tip` holds `1.00`; synthetic `r*` reaches `0.63`); corner test (`A 49–50`, `160` maps): `3/44` (`7%`) misses in corner vs `12/15` (`80%`) real (`CORNER NOT REPRODUCED`) | PR `#14` (`4675e48`), `A 47–50` |
 
 ### 17 Dec 2026 (Day 3 — What the real-data corner is)
