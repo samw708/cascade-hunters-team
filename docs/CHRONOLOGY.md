@@ -6,7 +6,7 @@ Unified summary across all four pipeline roles (**A** Samuel, **B** Joel, **C** 
 
 | Role | Owner | Core Deliverables | Primary Log |
 |---|---|---|---|
-| **A** | Samuel | Axis fit (`nuisance.py`), real-data gate calibration (`realaxes.py`), off-grid/stress/corner/strain tests | `docs/log_c_ml.md` (`1–55`) |
+| **A** | Samuel Winch | Axis fit (`nuisance.py`), real-data gate calibration (`realaxes.py`), off-grid/stress/corner/strain tests | `docs/log_c_ml.md` (`1–55`) |
 | **B** | Joel Solomon Semeneh | Feature extraction (`features.py`), Task 1 comparison (`task1_compare.md`), ablation boxes & residuals | `docs/log_b_features.md` (`B-1..B-29`) |
 | **C** | Mike (Gemini + Claude) | Task 2 physics matcher (`inference.py`, `submissions/submission.csv`), ML cross-check, J1 & QMC ablations | `docs/log_c_physics.md` (`Entries 1–9`) + `c/ml-posterior` |
 | **D** | Awab Ibrahim | Real-data pipeline (`realdata.py`), `qmc_bias()`, `6 K` & `1.12–1.16°` sweeps, Task 3 writeup (`task3_explore.md`) | `docs/worklog_d.md` (`§1–§14`) |
