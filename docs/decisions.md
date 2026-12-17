@@ -1036,7 +1036,7 @@ caught by type; `test_nofit_error_gives_clean_unfit_status` imports C's class an
 reads `reported_outside_grid`, not `disagrees`.
 
 ## D-042 — J1 feature attribution: mask B's boxes against same-energy contiguous controls; report the result as a null
-*2026-12-16 · Mike · active*
+*2026-12-16 · Michael · active*
 
 **Context.** J1 asks which features drive the fit. C's matcher scores whole maps by correlation, so
 attribution means hiding pixels and watching r* and the top-1 cascade. Hiding pixels moves r* on its

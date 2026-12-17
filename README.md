@@ -1,126 +1,69 @@
-# Cascade Hunters — team entry
+# Cascade Hunters — Twist Angle Inference on Graphene STM Maps
 
-MIC Hackathon 3, 15–17 December 2026. Challenge: [cascade-hunters](https://github.com/omniscale-ai/cascade-hunters) ·
-[data](https://huggingface.co/datasets/omniscale-ai/cascade-hunters) · [solver](https://github.com/omniscale-ai/tbg-ipt) ·
-[submit](https://forms.gle/fUJh65WQHAHHuTGy5)
+MIC Hackathon 3 (Challenge 2.3), 15–17 December 2026  
+**Team:** Samuel Winch, Joel Solomon Semeneh, Michael Cole, and Awab Ibrahim  
+**Challenge:** [cascade-hunters](https://github.com/omniscale-ai/cascade-hunters) · [Dataset](https://huggingface.co/datasets/omniscale-ai/cascade-hunters) · [IPT Solver](https://github.com/omniscale-ai/tbg-ipt) · [Challenge Form](https://forms.gle/fUJh65WQHAHHuTGy5)
+
+Scanning tunneling microscopy (STM) maps of magic-angle twisted bilayer graphene show sawtooth filling cascades as electrons populate the flat bands, pin near zero bias, and reset. This repository implements a modular pipeline across all three tasks of Challenge 2.3: (1) comparing cascade features between real STM maps and 86 IPT theory calculations, (2) recovering twist angle θ, dielectric constant ε, and w0/w1 from 240 distorted synthetic maps, and (3) fitting real published STM/QTM spectra blindly while auditing which parameters can actually be trusted.
+
+## Key Results
+
+- **Task 2 — Parameter inference (`submissions/submission.csv`):** Almost all of the starter baseline's error sits in the hard tier (`92%` of headroom), driven by five microscope axis distortions (gate offset, lever-arm stretch, quadratic gate curvature, bias offset, and tip gating) rather than random noise. Our submitted 5-axis marginalized physics matcher (`src/ch_team/inference.py`) achieves **1.000 near-hit / 60/60 exact on dev** (baseline `0.833`) and **1.000 near-hit on 1,200 freshly generated paired maps** (baseline `0.816`) with `100%` 2σ coverage. On the 240 hidden test maps, it agrees with our independent 360k-parameter neural cross-check on `240/240` rows and with our template-free symmetry-axis pipeline on `238/240` rows. Stress tests remain ≥ 0.95 up to 2× hard distortion before breaking down at 3×.
+- **Task 1 — Real vs. theory cascade features (`docs/task1_compare.md`):** Running the same preprocessing and Viterbi band tracker (`src/ch_team/features.py`) on all 86 IPT cascades and real STM panels (Wong 2020, Oh 2021, Choi 2021) shows the reset near ν ≈ 0 aligns with theory while non-zero resets are sparse on real maps. On Oh 2021, real pinned windows are substantially wider than the IPT library (**median `1.02` vs. `0.42` ν**), holding under a second independent curvature cleaning (`0.96` ν). On Wong and Choi, window widening depends on cleaning and gate step size, so we withhold any claim there.
+- **Task 3 — Real-data fits & solver audit (`docs/task3_explore.md`):** Blind real-data fits drop in correlation from `~0.98` (synthetic) to `0.14–0.43`. We recommend treating θ as a rough guide only (`2/5` panels within `0.02°` of authors; `3/5` hit grid boundaries) and **refusing ε, w0/w1, and real-data error bars** (`*_sigma` is calibrated on synthetic distortions only, not model bias). Fitting CT-QMC references through the IPT matcher shows that IPT systematically inflates ε (true ε = 6 → 9–10) and narrows pinned windows, while only the strained + relaxed QMC reference reproduces the real-data pile-up at `w0/w1 = 0.7`. Energy-band ablations confirm fits are driven by outer sloping branches (`|E| > 10 mV`) rather than pinned windows. Extending the theory grid via `tbg-ipt` up to `1.16°` pushes Oh 2021 (`1.13°`, a distinct device from Wong `1.06°`) straight to the new grid edge rather than localizing at `1.13°`, and `6 K` runs show reset-edge multistability without explaining degradation below `~10 K`. Independently, direct band-insulator (`ν = ±4`) dip detection recovers published gate calibrations within `1%` and estimates an off-grid `1.21°` sample at `1.19°`.
+
+## Quick Start & Reproduction
 
 ```bash
-./scripts/setup.sh                      # uv venv (py3.12) + deps + ~300 MB dataset (if brew install uv stalls: python3 -m pip install --user uv)
-./.venv/bin/python -m pytest -q         # 99 tests (contracts, gates, modules)
+# 1. Create environment (Python 3.12 via uv) and download ~300 MB challenge dataset
+#    (If `brew install uv` stalls on macOS, install via: python3 -m pip install --user uv)
+./scripts/setup.sh
+
+# 2. Run full test suite (99 tests covering contracts, modules, and documentation gates)
+./.venv/bin/python -m pytest -q
 ./.venv/bin/python scripts/decisions_gate.py
 ./.venv/bin/python scripts/log_gate.py
-./.venv/bin/python scripts/make_submission.py --split test --out submissions/submission.csv   # 240 test rows + sigmas
-./.venv/bin/python scripts/make_submission.py --split dev --baseline                           # starter baseline (0.833 on dev)
+
+# 3. Reproduce the submitted 240-row Task 2 test CSV (with calibrated synthetic sigmas)
+./.venv/bin/python scripts/make_submission.py --split test --out submissions/submission.csv
+./.venv/bin/python scripts/make_submission.py --split dev --baseline   # starter baseline (0.833 on dev)
+
+# 4. Reproduce Task 1 feature comparison figures and numbers
+./.venv/bin/python scripts/b_task1_figures.py --out figures/b_task1
+
+# 5. Reproduce Task 3 live tables and figures (omit --skip-offgrid if tbg-ipt runs/ exist)
+./.venv/bin/python scripts/task3_live.py --skip-offgrid
+./.venv/bin/python scripts/task3_figures.py
 ```
 
-## Final Deliverables & Navigation
+## Deliverables & Repository Structure
 
-| Deliverable | Owner | Path | Summary |
-|---|---|---|---|
-| **Task 2 submission CSV** | C (+ A/B/D pipeline) | [`submissions/submission.csv`](submissions/submission.csv) | Physics-informed 5-axis marginalized matcher (`src/ch_team/inference.py`), `240` test rows with `*_sigma` (calibrated on synthetic only; untrusted on real data, `D-037`, `D-035`) |
-| **Task 1 comparison** | B | [`docs/task1_compare.md`](docs/task1_compare.md) | Real vs. 86-cascade IPT feature comparison + cleaning & resolution caveats |
-| **Task 3 scientific analysis** | D (+ A/B/C) | [`docs/task3_explore.md`](docs/task3_explore.md) | Blind & post-fit real STM/QTM analysis, QMC-vs-IPT bias, `1.12–1.16°` sweeps, J1–J3 evidence |
-| **Team chronology & reversals** | All | [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) | Concise cross-team timeline of milestones, dead ends, and audit corrections |
-| **Decision log & lab logs** | All | [`docs/decisions.md`](docs/decisions.md) · [`docs/README.md`](docs/README.md) | Shared `D-001..D-042` log + full index of all four owners' append-only logs |
-
-## Where the score actually is
-
-Baseline on test: easy 99 / medium 96 / hard 71 near-hit, weighted 1:2:3 → **0.842**. Decompose the gap to 1.000:
-
-| tier | weight × miss | share of headroom |
+| Deliverable | Path | Description |
 |---|---|---|
-| easy | (1/6)(0.01) = 0.002 | 1 % |
-| medium | (2/6)(0.04) = 0.013 | 8 % |
-| **hard** | **(3/6)(0.29) = 0.145** | **92 %** |
+| **Task 2 submission CSV** | [`submissions/submission.csv`](submissions/submission.csv) | 240 test predictions (`id, theta, eps, w0w1` + `*_sigma`) from the 5-axis marginalized physics matcher |
+| **Task 1 comparison** | [`docs/task1_compare.md`](docs/task1_compare.md) | Real vs. 86-cascade IPT feature comparison, cleaning/resolution sensitivity checks |
+| **Task 3 scientific analysis** | [`docs/task3_explore.md`](docs/task3_explore.md) | Blind & post-fit real STM/QTM evaluation, CT-QMC bias, `1.12–1.16°` & `6 K` sweeps, J1–J3 evidence |
+| **Live Task 3 record** | [`docs/d_task3_live.json`](docs/d_task3_live.json) | Machine-generated numbers quoted across Task 3 writeup and figures |
+| **Team chronology & dead ends** | [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) | Cross-team timeline of milestones, reversals, and audit corrections across Days 1–3 |
+| **Decision & lab logs** | [`docs/decisions.md`](docs/decisions.md) · [`docs/README.md`](docs/README.md) | Append-only decision log (`D-001..D-042`) and full index of all four per-owner lab logs |
 
-Validate on hard items. Ignore easy. Only *near* hits score, so stop at "within tolerance" —
-|Δθ| ≤ 0.02° is two grid steps and |Δε| ≤ 1 is one.
+### Module Ownership (`src/ch_team/`)
 
-And the generator tells us which distortion does it (`_pseudo_set.py` docstring):
+All four pipeline components communicate through a frozen contract in [`src/ch_team/interfaces.py`](src/ch_team/interfaces.py):
 
-> the noise study shows that **random noise barely matters** and that **the axis distortions
-> (miscalibrated) make the task hard**
-
-The baseline assumes `nu = V_g / 9.5` with no charge-neutrality offset. The generator draws
-`V_g = V_cnp + nu·dV_per_nu + c_nl·nu²` and samples the spectrum at `V − dE0 − gamma_tip·nu`.
-At hard that is ±1.0 V of CNP offset, a 6 % lever-arm error, 1.6 V of curvature at ν = 4, and
-±1.0 meV of bias offset. **Recovering those five numbers is the task.**
-
-## Who owns what
-
-One module each — the split is designed so nobody edits the same file.
-
-| | Owner | File | Deliverable |
+| Role | Owner | Core Files | Scope |
 |---|---|---|---|
-| **A** | axis / nuisance — **Samuel** | `src/ch_team/nuisance.py`, `simulate.py` | `fit_axes(pe) → AxisFit` |
-| **B** | features | `src/ch_team/features.py` | `features(didv, bias, nu) → Features` + task-1 figures |
-| **C** | inference | `src/ch_team/inference.py`, `harness.py` | posterior, σ, submission CSV, the scoreboard |
-| **D** | real samples | `src/ch_team/realdata.py` | task-3 fits + argument, solver runs, this repo |
+| **A** | Samuel Winch | `src/ch_team/nuisance.py`, `simulate.py`, `realaxes.py` | Symmetry axis calibration, real-data gate calibration, off-grid/stress/corner/strain diagnostics |
+| **B** | Joel Solomon Semeneh | `src/ch_team/features.py` | Viterbi band tracker, 46-dim cascade feature vector, `prepare_real`, Task 1 figures & residuals |
+| **C** | Michael Cole | `src/ch_team/inference.py`, `harness.py` | 5-axis marginalized physics matcher, `NoFitError`/diagnostics, submission CSV, J1/QMC ablations |
+| **D** | Awab Ibrahim | `src/ch_team/realdata.py` | Real-data screening & evaluation, QMC bias checks, `tbg-ipt` sweeps, Task 3 writeup & figures |
 
-Before picking an approach, read [`docs/prior_art.md`](docs/prior_art.md) — prior editions of
-this hackathon were won on the argument rather than a metric, and there are close published
-analogues for both the nuisance problem and the IPT-bias problem.
+## Validation Discipline
 
-`src/ch_team/interfaces.py` is the **contract** and is shared. Changing a signature there means
-telling the other three first — everything else is built against it.
+- **No dev-set tuning:** The official dev split has only 60 items (20 per tier). All model changes were evaluated on freshly drawn paired synthetic banks (`ch_team.simulate.draw()`) with bootstrap confidence intervals (`harness.bootstrap`).
+- **Blind real-data protocol:** Author-reported twist angles (`twist_angle_deg`) are stripped from `panel_meta` before inference and inspected only after fits complete (`D-037`). Incompatible observables (optical reflectance, QTM, compressibility) and narrow zoom-in panels (`oh2021/fig1d`) are explicitly refused (`NoFitError`).
+- **Append-only audit trail:** Every design choice is logged in [`docs/decisions.md`](docs/decisions.md) (`D-001..D-042`) with explicit falsification criteria (*what breaks if wrong*), enforced in CI by `scripts/decisions_gate.py` and `scripts/log_gate.py`.
 
-Branch as `a/<thing>`, `b/<thing>`, …; PR into `main`; tests must pass. Integrate on day 2, not
-continuously.
+## Data & Licensing
 
-## Documenting decisions
-
-Every decision that shapes the entry goes in [`docs/decisions.md`](docs/decisions.md) as a `D-nnn`
-entry, **before or with** the commit that acts on it. The log is append-only: a reversed decision
-gets a new entry that supersedes the old one, never an edit.
-
-Each entry states what breaks **if the decision is wrong**. That field is the point of the exercise
-— it is what turns the log into the raw material for the submission writeup, and it is the field
-people skip, so `scripts/decisions_gate.py` fails the build without it. Run it any time:
-
-Alongside `decisions.md`, each owner maintained an append-only lab log (`docs/log_c_ml.md` for A gated by `scripts/log_gate.py`, `docs/log_b_features.md` for B, `docs/log_c_physics.md` for C, `docs/worklog_d.md` for D — indexed in [`docs/README.md`](docs/README.md) and summarized chronologically in [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md)), recording exact commands, seeds, metrics, failures, and unmeasured gaps explicitly as **not measured**.
-
-```bash
-python scripts/decisions_gate.py        # no dependencies; also runs in CI and under pytest
-python scripts/log_gate.py              # same, for the lab log
-```
-
-## Rules of engagement
-
-**C is the only person who reports dev numbers.** Dev is 60 items — 20 per level, 5 per
-(level, profile) cell. On dev the baseline scores hard (0.85) *above* medium (0.75), which cannot
-be true in expectation; that is pure small-sample noise, and the organisers say outright not to
-tune to it. Use `harness.bootstrap` and quote the interval, never the point estimate. Everyone
-else reports **mechanism** ("this fixes CNP offset on the miscalibrated profile"), not deltas.
-Four independent dev deltas is how a team lands below baseline on test while believing it is ahead.
-
-**Compute is not a constraint; latency is.** The forward model renders in 3.5 ms (100k augmented
-samples ≈ 1 min on 8 cores) and the whole baseline runs in seconds — no GPU anywhere, and none
-would help. The one slow thing is new theory points with `tbg-ipt`: ~20 min per cascade on 12
-cores, CPU-bound numba. D launches those on day 1 or not at all.
-
-**A is measurable, so measure it.** The organisers hide the instrument parameters, but the
-generator is public: `ch_team.simulate.draw()` mints labelled items with the true `V_cnp`,
-`dV_per_nu`, `c_nl`, `dE0`, `gamma_tip` and `nu_true` at ~19 ms each. Score any axis fit with
-`nuisance.axis_error` and report `nu_rms` / `nu_max`, not a dev delta.
-
-Measured on 60 labelled hard/miscalibrated items, the baseline's assumed `nu = V_g / 9.5` is off by
-**median RMS 0.184, median worst-column 0.347** — against a theory grid with 0.1 steps rendered at
-`max_nu_gap = 0.151`. **100 %** of items are wrong by more than half a grid step somewhere, and
-100 % exceed `max_nu_gap`. Every column at large |ν| is attributed to the wrong theory filling.
-That is the mechanism behind the lost hard-tier points, in one number.
-
-**Never commit data.** It lives in the Hugging Face cache; `data/`, `*.npy`, `*.npz` are ignored.
-
-## Deliverables
-
-1. CSV: one row per test item — `id, theta, eps, w0w1` (+ optional `*_sigma`).
-2. **A public repo link that reproduces it** — required, not optional. A late repo is a
-   disqualified submission, not a lower score. Leave day-3 afternoon empty.
-   > ⚠️ This repo is **private** while we work. It must be flipped before submitting:
-   > `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
-3. Task 1 and task 3 writeups in `docs/`.
-
-## Chronology & Repo State
-
-All four roles are integrated on `main`. See [`docs/CHRONOLOGY.md`](docs/CHRONOLOGY.md) for the milestone history and dead-ends summary across Days 1–2 (`15–16 Dec 2026`), and [`docs/README.md`](docs/README.md) for every log and result table.
-> ⚠️ Flip repo visibility to **public** before final submission: `gh repo edit samw708/cascade-hunters-team --visibility public --accept-visibility-change-consequences`
+Raw challenge data lives in the local Hugging Face cache (`data/`, `*.npy`, `*.npz`, and `runs/` are gitignored). Code follows the upstream challenge repository conventions (MIT for code; individual experimental datasets retain their original source licences as listed in the Hugging Face dataset).

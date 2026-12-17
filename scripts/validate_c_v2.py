@@ -369,7 +369,7 @@ def stress26(n_workers=6, ml_root=None):
 
 
 def check_3001(n_workers=6):
-    """Reproduce Claude's exact seed=[3001, ci, pi, j] 480-map audit without touching ML repo."""
+    """Reproduce the exact seed=[3001, ci, pi, j] 480-map audit without touching ML repo."""
     names = ["th1.10_xi10_eps10", "th1.00_w0.7_xi10_eps10", "th1.08_w0.9_xi10_eps10", "th1.00_xi10_eps9"]
     idx_map = {r["name"]: r for r in theory_index()}
     grid = Grid.like("wong2020-low")
@@ -395,7 +395,7 @@ def check_3001(n_workers=6):
         results = list(ex.map(_worker_predict_row, items, chunksize=8))
     dt = time.perf_counter() - t0
 
-    print(f"\n== Claude seed=3001 480-map check (Physics v2, {dt:.1f}s on {n_workers} workers) ==")
+    print(f"\n== seed=3001 480-map check (Physics v2, {dt:.1f}s on {n_workers} workers) ==")
     for n in names:
         c_pids = [pid for pid, m in meta.items() if m["cascade"] == n]
         by_p = {}

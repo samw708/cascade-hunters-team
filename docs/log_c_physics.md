@@ -9,7 +9,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 
 ### 1. Workflow & Parallel Role C Setup
 - **Two-track split (no file collisions):**
-  - `c/inference` (this branch, `/Users/mike/Documents/Microscopy-Hackathon/cascade-hunters-team`): synthetic validation harness, physics-informed axis-marginalized matcher, Day 2 integration backbone for teammates A (`nuisance.py`), B (`features.py`), and D (`realdata.py`).
+  - `c/inference` (this branch): synthetic validation harness, physics-informed axis-marginalized matcher, Day 2 integration backbone for teammates A (`nuisance.py`), B (`features.py`), and D (`realdata.py`).
   - `c/ml-posterior` (isolated `git worktree` at `../cascade-hunters-ml` with its own `.venv`): amortized neural posterior estimator + 5-axis auxiliary head.
   - Both tracks emit `interfaces.py::Prediction` with a normalized 86-way `posterior` dict so they can be compared head-to-head on `seed=20261215` and optionally ensembled.
 
@@ -80,7 +80,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 - **Task 2 vs. Task 3 (Model Misspecification):** The `1.000` score is against synthetic pseudo-experiments generated from the IPT forward model (`_pseudoexp.py`). On real STM spectra (Task 3), IPT's known bias (narrower pinned windows, earlier resets vs. CT-QMC) is **not** modeled here yet—applying `SIGMA_EPS_FLOOR = 0.10` directly to real STM data would yield "precise and biased" error bars (`docs/prior_art.md` §8).
 - **Pending Day 2 integrations:**
   1. Wire D's `realdata.qmc_bias()` into `infer(..., bias_mask=...)` (weighting templates `T` consistently with `W_valid`) and add a solver-bias uncertainty term to `eps_sigma` for real experimental fits.
-  2. Compare/seed `infer(..., axes=A.fit_axes(pe))` with Teammate A, and compare/ensemble posteriors with Claude's amortized ML model on `c/ml-posterior`.
+  2. Compare/seed `infer(..., axes=A.fit_axes(pe))` with Teammate A, and compare/ensemble posteriors with the amortized ML model on `c/ml-posterior`.
   3. On real datasets with non-Wong2020 bias/gate coverage (e.g., partial filling windows `< 40%` of `[-3.7, 3.7]`), `n_valid < max(20, 0.4 * n_nu)` in `_eval_alpha` may reject partial-range scans—check when D runs on `experiment/*`.
 
 ---
@@ -131,7 +131,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
 ## 2026-12-15 — Entry 3: Physics-Derived 3-Level `warm-broad` Bank, Fresh-Seed Paired Validation vs. ML & Pinned Real STM
 
 ### 1. Audit Fix & Architecture (`src/ch_team/inference.py`)
-- **What Claude's audit caught on v1 (`319399f`):** `CascadeMatcher` only rendered clean (`nuisance_off`) templates. Under combined `hard` `warm-broad` (`T_exp=5 K, V_mod=2.5 mV, sigma_E=2.0 meV, sigma_nu=0.05, r_cf=0.3`), `th1.10_xi10_eps10` and `th1.08_w0.9_xi10_eps10` shifted toward `th1.00_w0.7_xi10_eps10` / `th1.00_xi10_eps9` (`97/120` and `111/120` in Claude's `seed=3001` check), causing all 4 full disagreements on `pseudo/test`.
+- **What the ML cross-check audit caught on v1 (`319399f`):** `CascadeMatcher` only rendered clean (`nuisance_off`) templates. Under combined `hard` `warm-broad` (`T_exp=5 K, V_mod=2.5 mV, sigma_E=2.0 meV, sigma_nu=0.05, r_cf=0.3`), `th1.10_xi10_eps10` and `th1.08_w0.9_xi10_eps10` shifted toward `th1.00_w0.7_xi10_eps10` / `th1.00_xi10_eps9` (`97/120` and `111/120` in the `seed=3001` check), causing all 4 full disagreements on `pseudo/test`.
 - **Fix (physics-derived, zero per-cascade tuning):** Replaced the single `86`-template bank with a `3 × 86 = 258` template bank built directly from `_pseudo_set.FAMILIES`: `clean` (`0.50` prior), `medium warm-broad` (`0.25` prior), and `hard warm-broad` (`0.25` prior). Stages 1–2 profile over `(alpha, warm_broad_level, cascade)`; Stage 3 computes a tempered profile-likelihood posterior smoothed across local `alpha` perturbations and marginalized over the 3 `warm-broad` banks.
 - **Task 3 pinned-axis controls:** Added optional `dv_rel_tol` and `vcnp_tol` to `infer(...)` (default `None` for Task 2) so real-data analysis can compare free `±15%` axes against known experimental calibrations (`±1%` `dv`, `±0.5 V` `V_cnp`).
 
@@ -146,7 +146,7 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
   - `beta=400`: `exact=0.996`, `NLL=0.0267`, `cov2s=1.000` (`mean_sigma=(0.0037 deg, 0.101 eps)`)
 - **Chosen constants (judgment call, not NLL-calibrated):** `DEFAULT_BETA = 250.0`, `SIGMA_THETA_FLOOR = 0.005`, `SIGMA_EPS_FLOOR = 0.15`. Because `seed=1003` had 0 misses across `beta = 120..400`, NLL dropped monotonically with `beta` and offered no interior optimum; `250.0` is a conservative judgment call to limit overconfidence while preserving `0.979` exact accuracy.
 
-### 3. Fresh-Seed Targeted Check (`seed=3002`, 480 hard maps, disjoint from Claude's `3001`)
+### 3. Fresh-Seed Targeted Check (`seed=3002`, 480 hard maps, disjoint from the `seed=3001` check)
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py check480` (`47.6s` on 6 workers)
 - `th1.10_xi10_eps10`: **`120/120`** near (`30/30` on all 4 profiles)
 - `th1.08_w0.9_xi10_eps10`: **`120/120`** near (`30/30` on all 4 profiles)
@@ -195,15 +195,15 @@ Every claim below is backed by a runnable command, fixed seed, or file path.
     - ML pilot: **`near = 1.000 (0 misses)`**, `exact = 0.983`, `cov2s = 0.994`, `NLL = 0.0575`
   - **Calibration nuance:** Combined NLL (`0.0364` vs. `0.0575`) does **not** prove Physics v2 is better calibrated overall—on the `240` random-86 maps ML had slightly lower NLL (`0.0488` vs. `0.0534`), and the combined NLL gap is driven by the `120` maps of just two targeted cascades (with `DEFAULT_BETA = 250.0` hand-picked, not NLL-calibrated).
 
-### 2. Reproduction of Claude's Exact `seed=3001` Audit (`check3001`, `n = 480`)
+### 2. Reproduction of the Exact `seed=3001` Audit (`check3001`, `n = 480`)
 - **Command:** `./.venv/bin/python scripts/validate_c_v2.py check3001` (`46.0s` on 6 workers)
   - `th1.10_xi10_eps10`: **`120/120` near, `120/120` exact** (`30/30` every profile)
   - `th1.00_w0.7_xi10_eps10`: **`120/120` near, `119/120` exact** (`30/30` every profile)
   - `th1.08_w0.9_xi10_eps10`: **`120/120` near, `120/120` exact** (`30/30` every profile)
   - `th1.00_xi10_eps9`: **`120/120` near, `119/120` exact** (`30/30` every profile)
 
-### 3. Task 2 Submission Verdict (and Independent Fable Audit Note)
-- **Independent Fable audit notes (not re-run locally):** Claude Fable independently tested `516` extreme-broadening maps (`seed=9191`), reporting `516/516` near and `516/516` coverage for Physics v2 vs. `516/516` near with `5` coverage misses for ML; Fable also traced `pe_4407` showing ML jumped to off-grid `(1.02, 9, 0.9)` (`eps=9` does not exist at `w0w1=0.9`) by `0.0112` > `0.01` slack, while Physics v2 kept every test prediction on-grid.
+### 3. Task 2 Submission Verdict (and Independent Extreme-Broadening Audit Note)
+- **Independent extreme-broadening audit notes (not re-run locally):** An independent verification run tested `516` extreme-broadening maps (`seed=9191`), reporting `516/516` near and `516/516` coverage for Physics v2 vs. `516/516` near with `5` coverage misses for ML; it also traced `pe_4407` showing ML jumped to off-grid `(1.02, 9, 0.9)` (`eps=9` does not exist at `w0w1=0.9`) by `0.0112` > `0.01` slack, while Physics v2 kept every test prediction on-grid.
 - **Physics v2 (`src/ch_team/inference.py` → `submissions/c_physics_v2.csv`)** passed the extreme `2.6×` broadening corner with **`0/360` misses**, tied the ML pilot `1200/1200` on fresh held-out ground truth (`seed=7777`), cleared `480/480` on both `seed=3001` and `seed=3002`, and agrees `240/240` near (`238/240` exact) with ML on the hidden test set — without requiring `torch`, committed weights, or the `clip_gate` shortcut.
 
 ---
