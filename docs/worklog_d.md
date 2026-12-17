@@ -11,6 +11,33 @@ Only C reports dev-set scores (D-010), so there are none here.
 
 ---
 
+## Summary of Role D (for the team writeup / unified log)
+
+- **What D did.** Fitted the real samples for Task 3, measured the solver bias against QMC, ran
+  the solver beyond the grid, and wrote `docs/task3_explore.md`. Code: `src/ch_team/realdata.py`,
+  `scripts/task3_live.py`, `scripts/task3_figures.py`.
+- **15 Dec, solver bias (D-036).** IPT pinned windows are 0.30–0.42 narrower in filling than the
+  one comparable QMC reference, and no ε on the grid closes the gap. So ε is refused on every real
+  panel. hu2025, xiao2026 and yu2022 are not dI/dV maps and are not fitted.
+- **15–16 Dec, fitting rules (D-037, D-039).** Fits never see the authors' twist angle; it is
+  compared only afterwards. Each panel is fitted with free and with pinned axes. Real-data sigmas
+  are not quoted.
+- **16 Dec, temperature (D-038).** 6 K solver runs change nothing we can resolve against 11.6 K.
+  No temperature correction is applied.
+- **16 Dec, beyond the grid (D-040, D-041).** Six new cascades at 1.12–1.16°. Oh's best match
+  moves to the new edge (1.16°) for almost no gain in fit quality, so matching does not pin down
+  Oh's angle.
+- **16 Dec, same-device check.** Oh's Methods say the bundled Oh panel is a different device from
+  Wong's. Two scans of the one Wong device already differ by 0.06°, about the size of the effect,
+  so the check is refused as imprecise (task3 §4).
+- **Bottom line.** θ provisional (2 of 5 agree with the authors); ε and w0/w1 refused. Real fits
+  collect at grid edges, which points to something the model lacks, not to the samples.
+- **Where to look.** Verdict table: top of `docs/task3_explore.md`. Numbers:
+  `docs/d_task3_live.json`. Figures: `docs/figures/task3/`. Decisions: `docs/decisions.md`
+  D-036..D-041.
+
+---
+
 ## How to reproduce
 
 ```bash
@@ -668,3 +695,22 @@ verdict as **PARTIAL** (38/40 fillings within ≤ 0.1 %; 2 reset-edge points dif
 same-machine re-runs of ν = 1.70 (84 % and 11 % of peak from his original), which make the outlier
 solver multistability, not machine dependence. §6 adopts Sam's Oh summary: matching does not
 localise Oh A; independent θ must come from gate calibration.
+
+## 15. Task 3 polish (17 Dec 2026, branch `d/task3-polish`)
+
+Added an executive summary and verdict table at the top of `task3_explore.md`; committed the three
+Task 3 figures under `docs/figures/task3/` so the image links work on GitHub; folded in A's log
+entries 46–55 (originally 46–50, updated after merging `origin/main` / PR #18), B-29 and a pointer
+to D-042; added the summary above.
+
+Merged `origin/main` (`9b90412`, including PR #18): kept `main`'s `(A, 17 Dec)` entries 47–55 text
+in §3.3 and §7 (retaining the note in §7 that low `r*` alone proves nothing), updated the executive
+summary bullet and the `ε` and `w0/w1` rows of the top verdict table to match §2.6 and §5.3, and
+generated + copied `a_strain_signature.png` into `docs/figures/` so all four Task 3 plots render on
+GitHub.
+
+```bash
+.venv/bin/python scripts/a_figure_strain.py   # wrote figures/a_strain_signature.png (121K)
+.venv/bin/python scripts/decisions_gate.py    # decisions gate: ok (42 entries)
+.venv/bin/python scripts/log_gate.py          # log gate: ok (55 entries)
+```

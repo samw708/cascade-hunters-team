@@ -2,6 +2,50 @@
 
 Owner D · branch `d/realdata-setup` · 16 Dec 2026
 
+## Executive summary
+
+We fitted the five real tunnelling maps in the bundle (Wong 2020 ×2, Oh 2021, Choi 2021, Zhang 2026)
+against the 86 theory cascades, without looking at the authors' twist angles until afterwards.
+Three terms used below: a *pinned window* is a filling range where the flat-band peak stays stuck
+at zero bias; a *reset* is the filling where it jumps away again; *r\** is the correlation (−1 to 1; 1 = exact match)
+between a measured map and its best-matching theory map.
+
+- **Twist angle θ: usable only as a rough guide.** Two of five fits agree with the authors' angle
+  (Wong low-res and Choi, both 1.06°). The other three stop at an edge of the theory grid. Two scans
+  of the same Wong device differ by 0.06°, three times the scoring tolerance.
+- **Dielectric constant ε: we refuse to report it.** The fast solver (IPT) makes pinned windows
+  0.30–0.42 narrower in filling than the accurate reference (QMC), and no ε on the grid closes that
+  gap (§2.1). Any ε read off a fit is mostly solver error.
+- **Tunnelling ratio w0/w1: we refuse to report it.** There is no accurate reference at other
+  w0/w1 values to check against, and 4 of 5 fits sit on the 0.7 edge.
+- **Same-device check (Wong vs Oh): cannot be decided.** Oh's Methods say the Oh panel in the
+  bundle is a different device from Wong's (§4.1). Even ignoring that, our 0.06° same-device
+  scatter is as large as the 0.07° difference between the two reported angles.
+- **What drives the fit:** the branches at energies beyond 10 meV, not the pinned windows (§5).
+- **Is theory missing something? Yes — and reference controls separate the causes.** Real fits
+  collect in one corner of the grid (w0/w1 = 0.7, ε = 9–10, θ = 1.06–1.08°; 80 % of A's ±40 mV
+  real fits); synthetic maps with very heavy instrument distortion fit just as poorly but rarely
+  land there (3/44, 7 %; §2.6, §3.3). Fitting synthetic maps rendered from three QMC references
+  separates the three parameters (§2.6): IPT bias explains high ε (120/120 at ε ≥ 9 on unstrained,
+  strained, and ordered QMC); strain + relaxation (not the ordered phase) explains w0/w1 = 0.7
+  (120/120 vs 0/120 each for unstrained and ordered); and the 0.7 slice edge (ending at θ = 1.08°,
+  ε = 10) explains θ. Because these are synthetic maps from reference calculations with only one
+  strained calculation (0.15 %, confounded with relaxation), they are not proof that the samples
+  are strained, and the ε and w0/w1 refusals still stand. Running the solver beyond the grid
+  (1.12–1.16°) and at 6 K did not bring theory closer (§2.4, §6).
+
+| Parameter | Verdict | Why |
+|---|---|---|
+| θ | provisional | not calibrated on real data; at a grid edge on 3 of 5 panels; same-device scatter 0.06° |
+| ε | refused: biased | IPT windows differ from QMC by 0.30–0.42 in filling; no grid ε fixes it (§2.1); matcher lifts unstrained, strained, and ordered QMC (true ε = 6) to ε ≥ 9 on 120/120 each (§2.6, §5.3) |
+| w0/w1 | refused: uncalibrated | no QMC reference at other w0/w1; 4 of 5 fits at the 0.7 edge; 0.7 pile-up matches strained + relaxed QMC (120/120), not unstrained or ordered (0/120 each) (§2.6, §5.3) |
+| Wong vs Oh same device | refused: imprecise | 0.06° scatter ≈ the 0.07° effect; answer changes with grid extent |
+| oh2021/fig1d | refused: unfit | the 1.6-filling zoom-in is too narrow to fit |
+| hu2025, xiao2026, yu2022 | refused: different observable | not local dI/dV maps (§1.1) |
+
+"Provisional" means plausible but resting on an untested assumption; "refused" means we decline to
+quote a value and say why. The full verdict scheme is defined in the next section.
+
 Status: complete. Sections 1–2 are re-computed by `ch_team.realdata`. Sections 3–6 come from C's
 `infer_diagnostics` and B's `features` on `main` (merged 16 Dec), via `scripts/task3_live.py` →
 `docs/d_task3_live.json` (D-041). The C-backend table in `worklog_d.md` section 4 predates the D-039
@@ -41,7 +85,7 @@ compared only afterwards, in `post_fit_check()` (D-039).
 ./scripts/setup.sh                                  # Python 3.12 venv + dataset
 ./.venv/bin/python -m pytest -q                     # all tests pass
 ./.venv/bin/python scripts/task3_live.py            # §§3-6 numbers -> docs/d_task3_live.json (~90 s)
-./.venv/bin/python scripts/task3_figures.py         # figures/task3/*.png (gitignored), Plots 1-3
+./.venv/bin/python scripts/task3_figures.py         # Plots 1-3 -> figures/task3/*.png (copies committed in docs/figures/task3/)
 ./.venv/bin/python scripts/check_6k_runs.py         # needs runs/ (solver output, gitignored); else exits with a message
 ```
 ```python
@@ -158,9 +202,9 @@ Per dataset:
 
 ## 2. Solver bias, strain control and the 6 K check (J3)
 
-![Plot 1](../figures/task3/qmc_solver_strain_temp.png)
+![Plot 1](figures/task3/qmc_solver_strain_temp.png)
 
-*Plot 1 (`scripts/task3_figures.py`; `figures/` is gitignored, so regenerate locally). (a) Pinned windows at |ω| < 4 meV for k = 0, 1, 2. Each bar runs
+*Plot 1 (reproduced by `scripts/task3_figures.py`). (a) Pinned windows at |ω| < 4 meV for k = 0, 1, 2. Each bar runs
 from the window start to its reset (tick). The dotted lines are QMC #2's resets. The 6 K rows show
 non-converged fillings (×) and reset brackets (hatched). (b) QMC #2 scored against all 86 IPT
 cascades by the kit's Baseline.*
@@ -328,9 +372,9 @@ low-T physics at every temperature we can run.
 
 ### 2.6 What the IPT library does with strained and ordered QMC (A, 17 Dec; log entries 47–55)
 
-![Strain signature](../figures/a_strain_signature.png)
+![Strain signature](figures/a_strain_signature.png)
 
-*Plot (`python scripts/a_figure_strain.py`; `figures/` is gitignored). Fraction of fits at w0/w1 = 0.7
+*Plot (reproduced by `python scripts/a_figure_strain.py`; copy committed in `docs/figures/`). Fraction of fits at w0/w1 = 0.7
 (left) and at ε ≥ 9 (right): real ±40 mV fits (A's `results/real_samples_a.csv`) vs synthetic maps
 rendered from three QMC references and fitted with the 86-cascade IPT library.*
 
@@ -449,7 +493,7 @@ disagreement is the grid edge talking, not a measurement.
 ---
 ## 4. Consistency: intra-device control and "Device A" (J2)
 
-### 4.1 The premise fails: the bundled Oh panel is a different stack
+### 4.1 Checking the same-device premise (Oh 2021 Methods)
 
 Oh et al. 2021, Methods (arXiv:2109.13944): *"Device B is Device A from Ref. 20"*, where Ref. 20
 is Wong et al. 2020. Wong's Device A is therefore **Oh's Device B**, which the bundle does not
@@ -468,6 +512,13 @@ runs the wong-vs-oh pairs, labelled *cross-device*. They test the organisers' pr
 reproducibility. Our true intra-device control is **wong2020 `fig1c_low_res` vs `fig1c_high_res`**
 (§4.2). Any cross-device "consistent" θ is a coincidence of two similar angles (1.06° vs 1.13°), not
 evidence of a same-device fit.
+
+The team's direct tests of the same-device question point the same way: A's pinned-window spacing
+test (`log_c_ml.md` entry 46) and B's scoring of it (`log_b_features.md` B-29) both end
+**INCONCLUSIVE**, with only one matchable window and no reliable second marker. So we do not claim
+the maps show two different devices; we say the question cannot be settled from the spectra alone
+(the distinction between Wong Device A and Oh Device A rests on Oh's Methods quote and metadata
+above, not on the spectral fits).
 
 
 ### 4.2 Intra-device control: wong low_res vs high_res
@@ -509,7 +560,7 @@ depends on where the grid stops, which is one more reason not to read anything i
 
 ### 5.1 Which features drive the fit
 
-**C's J1 result (Mike, quoted as written; `docs/c_j1_ablation.csv`, `docs/c_qmc_strain_j1.csv`,
+**C's J1 result (Mike, quoted as written; method and controls recorded in `decisions.md` D-042; `docs/c_j1_ablation.csv`, `docs/c_qmc_strain_j1.csv`,
 `docs/c_b_box_ablation.csv`, every count re-checked against the CSVs on this branch):**
 
 > J1: which features drive the fit. The matcher scores whole maps by correlation, so we test which
@@ -633,7 +684,7 @@ Both are cleaned by `prepare_real`, with B's pinned windows (bars at E = 0) and 
 overlaid. Row-2 titles give the window-width difference on both the fitted and the authors' axes.
 The bottom strip is the ablation of (b).
 
-![Plot 2](../figures/task3/ppc_real_vs_ipt.png)
+![Plot 2](figures/task3/ppc_real_vs_ipt.png)
 
 What the overlay shows:
 - IPT draws 6–8 short pinned windows with a reset at every integer. The real maps show 2–4 long
@@ -647,7 +698,7 @@ free → pinned arrows, the blind verdicts, the authors' angles in a separate po
 86 → 92 shift, and the intra- vs cross-device |Δθ|, including the 92-cascade Wong–Oh pair that
 crosses the rule line.
 
-![Plot 3](../figures/task3/verdicts_consistency_offgrid.png)
+![Plot 3](figures/task3/verdicts_consistency_offgrid.png)
 
 ### 5.3 Summary
 
@@ -797,6 +848,9 @@ w0/w1 0.8 and ε 6/8, at 11.6 K, with no strain (Oh: 0.4 %).
   bias), not as information about the samples. *(A, 17 Dec)* §2.6 tests three of these. Instrument
   distortions are ruled out as the corner's source, IPT bias accounts for ε, and strain + relaxation
   (not the ordered phase) accounts for w0/w1. Caveat: one strained calculation, and synthetic maps.
+- **Low r\* alone proves nothing.** Calibration-type distortions at 3× hard bring synthetic r\* down
+  to a median of 0.63, inside the real range (0.09–0.65; §2.6, entries 47–48), so low r\* on its
+  own should not be read as theory failing.
 - **The axis nuisance can eat the signal.** On Oh the fitted c_nl / γ_tip turn a +0.94 window-width
   excess (authors' axes) into −0.70. γ_tip is at its bound on 3 fits (free or pinned). Feature statements are made
   on authors' axes. Fit quality is not evidence the model reproduces the windows.
